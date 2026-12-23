@@ -1,0 +1,541 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Reusable Hardened Helpers ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function isOwner(ownerId) {
+      return isSignedIn() && isVerified() && request.auth.uid == ownerId;
+    }
+    function hasWorkspace(ownerId) {
+      return exists(/databases/$(database)/documents/workspaces/$(ownerId));
+    }
+    function isValidStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isValidOptStr(data, key, maxLen) {
+      return !(key in data) || data[key] == null || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isValidList(val, maxLen) {
+      return val is list && val.size() <= maxLen;
+    }
+
+    // ---- Validation Blueprints (called on create & update; never read resource inside) ----
+    function isValidWorkspace(data, ownerId) {
+      return data.keys().hasAll(['ownerId', 'restaurantName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'restaurantName', 'seededAt', 'createdAt', 'updatedAt'])
+        && data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && isValidStr(data.restaurantName, 1, 120)
+        && isValidOptStr(data, 'seededAt', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidConfigDoc(data, ownerId, configId) {
+      return configId in ['settings', 'operators', 'categories', 'modifierGroups', 'discountRules']
+        && data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.kind == configId
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time
+        && (
+          (configId == 'settings'
+            && data.keys().hasAll(['ownerId', 'kind', 'data', 'updatedAt'])
+            && data.keys().hasOnly(['ownerId', 'kind', 'data', 'updatedAt'])
+            && data.data is map
+            && data.data.size() <= 80)
+          ||
+          (configId != 'settings'
+            && data.keys().hasAll(['ownerId', 'kind', 'items', 'updatedAt'])
+            && data.keys().hasOnly(['ownerId', 'kind', 'items', 'updatedAt'])
+            && isValidList(data.items, 100))
+        );
+    }
+
+    function isValidMenuItem(data, ownerId, itemId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == itemId
+        && data.keys().hasAll(['ownerId', 'id', 'name', 'priceCents', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'code', 'name', 'category', 'description',
+          'priceCents', 'taxCategory', 'station', 'available', 'archived',
+          'ingredientsAllergens', 'modifierGroupIds', 'image', 'imageAlt',
+          'trackStock', 'stockOnHand', 'parLevel', 'lowStockAt', 'autoEightySixed',
+          'stockUnit', 'recipeIngredients', 'updatedAt'
+        ])
+        && isValidStr(data.name, 1, 160)
+        && data.priceCents is number && data.priceCents >= 0 && data.priceCents <= 10000000
+        && isValidOptStr(data, 'code', 40)
+        && isValidOptStr(data, 'description', 1000)
+        && isValidOptStr(data, 'image', 500000)
+        && isValidOptStr(data, 'imageAlt', 300)
+        && isValidOptStr(data, 'stockUnit', 16)
+        && (!( 'modifierGroupIds' in data) || isValidList(data.modifierGroupIds, 30))
+        && (!( 'recipeIngredients' in data) || (isValidList(data.recipeIngredients, 30) && (data.recipeIngredients.size() == 0 || data.recipeIngredients[0] is map)))
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTable(data, ownerId, tableId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == tableId
+        && data.keys().hasAll(['ownerId', 'id', 'number', 'status', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'number', 'area', 'capacity', 'shape',
+          'status', 'currentOrderId', 'currentGuestCount', 'seatedAt', 'updatedAt'
+        ])
+        && data.number is number && data.number >= 0 && data.number <= 9999
+        && data.status in ['available', 'seated', 'needs_cleaning']
+        && isValidOptStr(data, 'currentOrderId', 128)
+        && isValidOptStr(data, 'seatedAt', 64)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrder(data, ownerId, orderId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == orderId
+        && data.keys().hasAll(['ownerId', 'id', 'orderNumber', 'serviceStatus', 'paymentStatus', 'openedAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'orderNumber', 'type', 'tableNumber', 'guestCount',
+          'customerId', 'customerName', 'operatorId', 'operatorName', 'shiftId',
+          'serviceStatus', 'paymentStatus', 'openedAt', 'sentAt', 'closedAt',
+          'lines', 'prepNote', 'internalNote', 'orderDiscounts',
+          'subtotalCents', 'lineDiscountCents', 'compCents', 'happyHourCents',
+          'orderDiscountCents', 'discountCents', 'serviceChargeCents',
+          'taxCents', 'taxReducedBaseCents', 'taxReducedCents',
+          'taxStandardBaseCents', 'taxStandardCents', 'zoi', 'eor',
+          'fiscalCountry', 'fiscalStatus', 'fiscalMode', 'fiscalError',
+          'fiscalSubmittedAt', 'fiscalRetryCount', 'fiscalQrPayload',
+          'fiscalReceiptNumber', 'operatorTaxId', 'documentType',
+          'originalOrderId', 'originalOrderNumber', 'originalZoi', 'originalEor',
+          'paymentCode', 'immutableLocked',
+          'isB2bInvoice', 'buyerCompanyName', 'buyerTaxId', 'buyerAddress',
+          'totalDueCents', 'amountPaidCents', 'refundedAmountCents',
+          'payments', 'refunds', 'timeline', 'reservationId',
+          'settlementKind', 'courseCalled', 'correctedFromOrderId',
+          'correctedFromOrderNumber', 'recipientNote', 'updatedAt'
+        ])
+        && isValidStr(data.orderNumber, 1, 64)
+        && data.serviceStatus in ['draft', 'sent', 'preparing', 'ready', 'served', 'closed', 'canceled']
+        && data.paymentStatus in ['unpaid', 'partially_paid', 'paid', 'partially_refunded', 'refunded']
+        && isValidStr(data.openedAt, 1, 64)
+        && isValidOptStr(data, 'sentAt', 64)
+        && isValidOptStr(data, 'closedAt', 64)
+        && isValidOptStr(data, 'prepNote', 1000)
+        && isValidOptStr(data, 'internalNote', 1000)
+        && isValidOptStr(data, 'zoi', 128)
+        && isValidOptStr(data, 'eor', 128)
+        && isValidOptStr(data, 'fiscalError', 500)
+        && isValidOptStr(data, 'fiscalSubmittedAt', 64)
+        && isValidOptStr(data, 'fiscalQrPayload', 512)
+        && isValidOptStr(data, 'fiscalReceiptNumber', 80)
+        && isValidOptStr(data, 'operatorTaxId', 32)
+        && isValidOptStr(data, 'originalOrderId', 128)
+        && isValidOptStr(data, 'originalOrderNumber', 80)
+        && isValidOptStr(data, 'originalZoi', 128)
+        && isValidOptStr(data, 'originalEor', 128)
+        && isValidOptStr(data, 'correctedFromOrderId', 128)
+        && isValidOptStr(data, 'correctedFromOrderNumber', 80)
+        && isValidOptStr(data, 'recipientNote', 240)
+        && isValidOptStr(data, 'buyerCompanyName', 160)
+        && isValidOptStr(data, 'buyerTaxId', 32)
+        && isValidOptStr(data, 'buyerAddress', 240)
+        && (!('isB2bInvoice' in data) || data.isB2bInvoice is bool)
+        && (!('fiscalCountry' in data) || data.fiscalCountry in ['SI', 'HR'])
+        && (!('fiscalStatus' in data) || data.fiscalStatus in ['not_required', 'pending_sync', 'fiscalized', 'failed'])
+        && (!('fiscalMode' in data) || data.fiscalMode in ['demo', 'live', 'offline_queued'])
+        && (!('documentType' in data) || data.documentType in ['invoice', 'credit_note'])
+        && (!('paymentCode' in data) || data.paymentCode in ['G', 'K', 'T', 'O'])
+        && (!('settlementKind' in data) || data.settlementKind == null || data.settlementKind in ['sale', 'internal_consumption', 'representation', 'delivery_note'])
+        && (!('courseCalled' in data) || data.courseCalled == null || (data.courseCalled is number && data.courseCalled >= 1 && data.courseCalled <= 3))
+        && (!('immutableLocked' in data) || data.immutableLocked is bool)
+        && (!('lines' in data) || isValidList(data.lines, 200))
+        && (!('orderDiscounts' in data) || isValidList(data.orderDiscounts, 40))
+        && (!('payments' in data) || isValidList(data.payments, 50))
+        && (!('refunds' in data) || isValidList(data.refunds, 50))
+        && (!('timeline' in data) || isValidList(data.timeline, 250))
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidShift(data, ownerId, shiftId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == shiftId
+        && data.keys().hasAll(['ownerId', 'id', 'status', 'openedAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'operatorId', 'operatorName', 'openedByOperatorName',
+          'openedAt', 'closedAt', 'openingFloatCents', 'status',
+          'cashSalesCents', 'cardSalesCents', 'totalSalesCents',
+          'totalTaxCents', 'totalDiscountCents', 'totalRefundsCents',
+          'cashRefundsCents', 'paidInCents', 'paidOutCents',
+          'expectedCashCents', 'countedCashCents', 'closingCountedCashCents',
+          'varianceCents', 'varianceNote', 'closingNotes',
+          'movements', 'cashMovements',
+          'handoffToOperatorId', 'handoffToOperatorName', 'handoffAmountCents',
+          'handoffFromShiftId', 'handoffFromOperatorName', 'updatedAt'
+        ])
+        && data.status in ['open', 'closed']
+        && isValidStr(data.openedAt, 1, 64)
+        && isValidOptStr(data, 'closedAt', 64)
+        && isValidOptStr(data, 'varianceNote', 1000)
+        && isValidOptStr(data, 'closingNotes', 1000)
+        && isValidOptStr(data, 'handoffToOperatorId', 128)
+        && isValidOptStr(data, 'handoffToOperatorName', 120)
+        && isValidOptStr(data, 'handoffFromShiftId', 128)
+        && isValidOptStr(data, 'handoffFromOperatorName', 120)
+        && (!('handoffAmountCents' in data) || data.handoffAmountCents == null || (data.handoffAmountCents is number && data.handoffAmountCents >= 0 && data.handoffAmountCents <= 100000000))
+        && (!( 'movements' in data) || isValidList(data.movements, 200))
+        && (!( 'cashMovements' in data) || isValidList(data.cashMovements, 200))
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCustomer(data, ownerId, customerId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == customerId
+        && data.keys().hasAll(['ownerId', 'id', 'name', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'name', 'phone', 'email', 'serviceNotes',
+          'orderCount', 'totalOrdersCount', 'lastVisit', 'lastVisitAt',
+          'netPaidCents', 'totalSpendCents', 'createdAt', 'updatedAt'
+        ])
+        && isValidStr(data.name, 1, 120)
+        && isValidOptStr(data, 'phone', 64)
+        && isValidOptStr(data, 'email', 160)
+        && isValidOptStr(data, 'serviceNotes', 1000)
+        && isValidOptStr(data, 'lastVisit', 64)
+        && isValidOptStr(data, 'lastVisitAt', 64)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidReservation(data, ownerId, reservationId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == reservationId
+        && data.keys().hasAll(['ownerId', 'id', 'guestName', 'date', 'status', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'guestName', 'phone', 'email', 'partySize',
+          'date', 'time', 'durationMin', 'tableId', 'area', 'status',
+          'notes', 'customerId', 'orderId', 'createdAt', 'arrivedAt', 'seatedAt', 'updatedAt'
+        ])
+        && isValidStr(data.guestName, 1, 120)
+        && isValidStr(data.date, 1, 32)
+        && data.status in ['booked', 'arrived', 'seated', 'no_show', 'cancelled']
+        && isValidOptStr(data, 'phone', 64)
+        && isValidOptStr(data, 'email', 160)
+        && isValidOptStr(data, 'arrivedAt', 64)
+        && isValidOptStr(data, 'seatedAt', 64)
+        && isValidOptStr(data, 'notes', 1000)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWaitlistEntry(data, ownerId, entryId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == entryId
+        && data.keys().hasAll(['ownerId', 'id', 'guestName', 'status', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'guestName', 'phone', 'partySize', 'quotedMinutes',
+          'status', 'notes', 'addedAt', 'notifiedAt', 'seatedAt', 'tableId',
+          'area', 'updatedAt'
+        ])
+        && isValidStr(data.guestName, 1, 120)
+        && data.status in ['waiting', 'notified', 'seated', 'cancelled', 'left']
+        && isValidOptStr(data, 'phone', 64)
+        && isValidOptStr(data, 'notifiedAt', 64)
+        && isValidOptStr(data, 'seatedAt', 64)
+        && isValidOptStr(data, 'notes', 1000)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStockLog(data, ownerId, logId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == logId
+        && data.keys().hasAll(['ownerId', 'id', 'menuItemId', 'timestamp', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'timestamp', 'menuItemId', 'itemName',
+          'change', 'balanceAfter', 'reason', 'note', 'operatorName', 'updatedAt'
+        ])
+        && isValidStr(data.menuItemId, 1, 128)
+        && isValidStr(data.timestamp, 1, 64)
+        && isValidOptStr(data, 'itemName', 160)
+        && isValidOptStr(data, 'note', 500)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDeliveryNote(data, ownerId, noteId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == noteId
+        && data.keys().hasAll([
+          'ownerId', 'id', 'docNumber', 'supplier', 'docDate', 'receivedAt', 'lines', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'docNumber', 'supplier', 'docDate', 'receivedAt',
+          'scope', 'operatorName', 'note', 'totalCostCents', 'lineCount', 'lines', 'updatedAt'
+        ])
+        && isValidStr(data.docNumber, 1, 64)
+        && isValidStr(data.supplier, 1, 160)
+        && isValidStr(data.docDate, 1, 32)
+        && isValidStr(data.receivedAt, 1, 64)
+        && (!('scope' in data) || data.scope in ['drinks', 'food', 'all'])
+        && isValidOptStr(data, 'operatorName', 120)
+        && isValidOptStr(data, 'note', 500)
+        && (!('totalCostCents' in data) || (data.totalCostCents is number && data.totalCostCents >= 0 && data.totalCostCents <= 100000000))
+        && (!('lineCount' in data) || (data.lineCount is number && data.lineCount >= 1 && data.lineCount <= 200))
+        && isValidList(data.lines, 200)
+        && data.lines.size() > 0
+        && data.lines[0] is map
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAttendance(data, ownerId, recordId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == recordId
+        && data.keys().hasAll(['ownerId', 'id', 'operatorId', 'operatorName', 'clockIn', 'state', 'updatedAt'])
+        && isValidStr(data.operatorId, 1, 128)
+        && isValidStr(data.operatorName, 1, 120)
+        && isValidStr(data.clockIn, 1, 64)
+        && data.state in ['present', 'on_break', 'on_business_trip', 'completed']
+        && isValidOptStr(data, 'clockOut', 64)
+        && isValidOptStr(data, 'note', 500)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // ---- Workspace Root ----
+    match /workspaces/{ownerId} {
+      allow get: if isValidId(ownerId) && isOwner(ownerId);
+      allow list: if false;
+      allow create: if isValidId(ownerId)
+        && isOwner(ownerId)
+        && isValidWorkspace(incoming(), ownerId)
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(ownerId)
+        && isOwner(ownerId)
+        && isValidWorkspace(incoming(), ownerId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['restaurantName', 'seededAt', 'updatedAt']);
+      allow delete: if false;
+
+      // Config docs (settings, operators, categories, modifierGroups, discountRules)
+      match /config/{configId} {
+        allow get: if isValidId(ownerId) && isValidId(configId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(configId)
+          && isOwner(ownerId)
+          && isValidConfigDoc(incoming(), ownerId, configId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(configId)
+          && isOwner(ownerId)
+          && isValidConfigDoc(incoming(), ownerId, configId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().kind == existing().kind
+          && incoming().diff(existing()).affectedKeys().hasOnly(['data', 'items', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      match /menuItems/{itemId} {
+        allow get: if isValidId(ownerId) && isValidId(itemId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(itemId)
+          && isOwner(ownerId)
+          && isValidMenuItem(incoming(), ownerId, itemId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(itemId)
+          && isOwner(ownerId)
+          && isValidMenuItem(incoming(), ownerId, itemId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id;
+        allow delete: if isValidId(ownerId) && isValidId(itemId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /tables/{tableId} {
+        allow get: if isValidId(ownerId) && isValidId(tableId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(tableId)
+          && isOwner(ownerId)
+          && isValidTable(incoming(), ownerId, tableId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(tableId)
+          && isOwner(ownerId)
+          && isValidTable(incoming(), ownerId, tableId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id;
+        allow delete: if isValidId(ownerId) && isValidId(tableId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /orders/{orderId} {
+        allow get: if isValidId(ownerId) && isValidId(orderId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(orderId)
+          && isOwner(ownerId)
+          && isValidOrder(incoming(), ownerId, orderId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(orderId)
+          && isOwner(ownerId)
+          && isValidOrder(incoming(), ownerId, orderId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().openedAt == existing().openedAt
+          && (
+            !('immutableLocked' in existing())
+            || existing().immutableLocked != true
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'fiscalStatus', 'fiscalMode', 'fiscalError', 'fiscalSubmittedAt',
+              'fiscalRetryCount', 'fiscalQrPayload', 'zoi', 'eor',
+              'serviceStatus', 'paymentStatus', 'closedAt',
+              'refunds', 'refundedAmountCents', 'timeline', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(ownerId) && isValidId(orderId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /orderHistory/{orderId} {
+        allow get: if isValidId(ownerId) && isValidId(orderId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(orderId)
+          && isOwner(ownerId)
+          && isValidOrder(incoming(), ownerId, orderId)
+          && hasWorkspace(ownerId);
+        allow update: if false;
+        allow delete: if isValidId(ownerId) && isValidId(orderId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /shifts/{shiftId} {
+        allow get: if isValidId(ownerId) && isValidId(shiftId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(shiftId)
+          && isOwner(ownerId)
+          && isValidShift(incoming(), ownerId, shiftId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(shiftId)
+          && isOwner(ownerId)
+          && isValidShift(incoming(), ownerId, shiftId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().openedAt == existing().openedAt
+          && existing().status == 'open';
+        allow delete: if isValidId(ownerId) && isValidId(shiftId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /customers/{customerId} {
+        allow get: if isValidId(ownerId) && isValidId(customerId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(customerId)
+          && isOwner(ownerId)
+          && isValidCustomer(incoming(), ownerId, customerId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(customerId)
+          && isOwner(ownerId)
+          && isValidCustomer(incoming(), ownerId, customerId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id;
+        allow delete: if isValidId(ownerId) && isValidId(customerId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /reservations/{reservationId} {
+        allow get: if isValidId(ownerId) && isValidId(reservationId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(reservationId)
+          && isOwner(ownerId)
+          && isValidReservation(incoming(), ownerId, reservationId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(reservationId)
+          && isOwner(ownerId)
+          && isValidReservation(incoming(), ownerId, reservationId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id;
+        allow delete: if isValidId(ownerId) && isValidId(reservationId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /waitlist/{entryId} {
+        allow get: if isValidId(ownerId) && isValidId(entryId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(entryId)
+          && isOwner(ownerId)
+          && isValidWaitlistEntry(incoming(), ownerId, entryId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(entryId)
+          && isOwner(ownerId)
+          && isValidWaitlistEntry(incoming(), ownerId, entryId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id;
+        allow delete: if isValidId(ownerId) && isValidId(entryId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /stockLog/{logId} {
+        allow get: if isValidId(ownerId) && isValidId(logId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(logId)
+          && isOwner(ownerId)
+          && isValidStockLog(incoming(), ownerId, logId)
+          && hasWorkspace(ownerId);
+        allow update: if false;
+        allow delete: if isValidId(ownerId) && isValidId(logId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /deliveryNotes/{noteId} {
+        allow get: if isValidId(ownerId) && isValidId(noteId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(noteId)
+          && isOwner(ownerId)
+          && isValidDeliveryNote(incoming(), ownerId, noteId)
+          && hasWorkspace(ownerId);
+        allow update: if false;
+        allow delete: if isValidId(ownerId) && isValidId(noteId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /attendance/{recordId} {
+        allow get: if isValidId(ownerId) && isValidId(recordId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(recordId)
+          && isOwner(ownerId)
+          && isValidAttendance(incoming(), ownerId, recordId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(recordId)
+          && isOwner(ownerId)
+          && isValidAttendance(incoming(), ownerId, recordId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id;
+        allow delete: if isValidId(ownerId) && isValidId(recordId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

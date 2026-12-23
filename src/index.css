@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Outfit', sans-serif;
+  --font-serif: 'Fraunces', Georgia, serif;
+  --font-display: 'Fraunces', Georgia, serif;
+  --color-canvas: #F7F6F3;
+  --color-surface: #FFFFFF;
+  --color-primary: #282824;
+  --color-muted: #63635D;
+  --color-border: #DEDFD8;
+  --color-accent: #3D580B;
+  --color-accent-hover: #314609;
+  --color-accent-tint: #EDF3E4;
+  --color-surface-warm: #EFE9DF;
+  --color-ok: #256044;
+  --color-ok-tint: #EAF5EE;
+  --color-warn: #825400;
+  --color-warn-tint: #FFF2D1;
+  --color-danger: #AD3030;
+  --color-danger-tint: #FDECEC;
+  --color-cat-sides: #7A8F4E;
+  --color-cat-desserts: #A4502F;
+}
+
+body {
+  font-family: 'Outfit', sans-serif;
+  background-color: #F7F6F3;
+  color: #282824;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fraunces for recipe titles, hero banners, headings, and restaurant branding */
+h1, h2, h3, .font-serif, .font-display, .font-fraunces {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+.font-sans, .font-outfit {
+  font-family: 'Outfit', sans-serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Print Styles for clean monochrome receipts and Z-reports */
+@media print {
+  @page {
+    size: 80mm auto;
+    margin: 4mm;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  .print-root,
+  .print-root * {
+    visibility: visible !important;
+  }
+  .print-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 72mm;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+  .print-root.print-58mm {
+    width: 50mm;
+    padding: 2mm !important;
+    font-size: 11px !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
+@media screen {
+  .print-only {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

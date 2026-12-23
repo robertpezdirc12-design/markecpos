@@ -1,0 +1,95 @@
+import { MenuItem } from '../types';
+import { CatalogTuple, buildCatalogItem } from './catalogHelpers';
+
+const PORK = 'Svinjsko meso (kare, vratovina, rebrca)';
+const VEAL = 'Teletina (stegno / zrezki)';
+const CHICKEN = 'Piščančji file sveži';
+const CEVAP = 'Masa za čevapčiče in pleskavice';
+const BEEF_MINCED = 'Goveji burger polpeti / mleto meso';
+const BEEF_STEAK = 'Goveji zrezki (Ribeye / Ramstek / Pljučna)';
+const LEPINJA = 'Lepinje za žar';
+const BUN = 'Brioš bombetke za burgerje';
+const FRIES = 'Krompirček za cvrtje (zamrznjen)';
+const PASTA = 'Testenine (špageti, tagliatelle, peresniki)';
+const GNOCCHI = 'Krompirjevi njoki';
+const RICE = 'Riž Arborio / Carnaroli (rižote)';
+const CREAM = 'Smetana za kuhanje';
+const CHEDDAR = 'Sir Cheddar (rezine za burgerje)';
+
+const MAINS_AND_GRILL_TUPLES: CatalogTuple[] = [
+  // ==================== SLOVENSKE & HRVAŠKE KLASIKE (mains) ====================
+  ['hrn-069', 'GLV-18', 'Ljubljanski zrezek (polnjen s šunko in sirom) s pomfrijem', 'mains', 1490, 'reduced', 'Svinjski zrezek polnjen s šunko in sirom, ocvrt do zlatega', 'Gluten, jajce, mleko', [], undefined, [['raw-pork', PORK, 0.22, 'kg'], ['raw-ham', 'Kuhana pica šunka', 0.05, 'kg'], ['raw-fries', FRIES, 0.2, 'kg']], 'fry'],
+  ['hrn-070', 'GLV-19', 'Zagrebački odrezak (telečji / svinjski) s pomfrijem (HR)', 'mains', 1590, 'reduced', 'Klasični zagrebški zrezek polnjen s šunko in sirom', 'Gluten, jajce, mleko', [], undefined, [['raw-veal', VEAL, 0.22, 'kg'], ['raw-fries', FRIES, 0.2, 'kg']], 'fry'],
+  ['hrn-071', 'GLV-20', 'Telečji dunajski zrezek s praženim krompirjem', 'mains', 1890, 'reduced', 'Pravi dunajski zrezek iz teletine s praženim krompirjem in limono', 'Gluten, jajce', [], undefined, [['raw-veal', VEAL, 0.22, 'kg'], ['raw-potato', 'Krompir za peko, pire in blitvo', 0.25, 'kg']], 'fry'],
+  ['hrn-072', 'GLV-21', 'Karađorđev zrezek s kajmakom in pomfrijem', 'mains', 1590, 'reduced', 'Zavitek polnjen s kajmakom, ocvrt in postrežen s tatarsko omako', 'Gluten, jajce, mleko', [], undefined, [['raw-pork', PORK, 0.24, 'kg'], ['raw-kajmak', 'Mladi kajmak', 0.06, 'kg'], ['raw-fries', FRIES, 0.2, 'kg']], 'fry'],
+  ['hrn-073', 'GLV-22', 'Zrezek v gobovi omaki z njoki / rižem', 'mains', 1490, 'reduced', 'Svinjski ali piščančji zrezek v kremni gobovi omaki z jurčki', 'Gluten, mleko', [], undefined, [['raw-pork', PORK, 0.2, 'kg'], ['raw-mushrooms', 'Sveži šampinjoni in jurčki', 0.1, 'kg'], ['raw-cream', CREAM, 0.1, 'l']], 'grill'],
+  ['hrn-074', 'GLV-23', 'Piščančji zrezek v smetanovi omaki z njoki', 'mains', 1390, 'reduced', 'Nežni piščančji medaljoni v smetanovi omaki', 'Gluten, mleko', [], undefined, [['raw-chicken', CHICKEN, 0.2, 'kg'], ['raw-gnocchi', GNOCCHI, 0.22, 'kg']], 'grill'],
+  ['hrn-075', 'GLV-24', 'Purani / piščančji zrezek po pariško z rižem', 'mains', 1350, 'reduced', 'Zrezek v jajčnem testu z rizi-bizijem ali krompirčkom', 'Gluten, jajce', [], undefined, [['raw-chicken', CHICKEN, 0.2, 'kg']], 'fry'],
+  ['hrn-076', 'GLV-25', 'Kmečka pojedina (krvavica, pečenica, zelje, žganci)', 'mains', 1550, 'reduced', 'Tradicionalna slovenska plošča s kislim zeljem in ocvirki', 'Gluten', [], undefined, [['raw-sausage', 'Kranjske klobase in žar klobase', 0.22, 'kg']], 'grill'],
+  ['hrn-077', 'GLV-26', 'Prekmurski bograč (skleda s kruhom)', 'mains', 1390, 'reduced', 'Bogata enolončnica treh vrst mesa s krompirjem in papriko', 'Gluten', [], undefined, [['raw-beef-steak', BEEF_STEAK, 0.12, 'kg'], ['raw-pork', PORK, 0.12, 'kg']], 'grill'],
+  ['hrn-078', 'GLV-27', 'Telečja pečenka s praženim krompirjem', 'mains', 1750, 'reduced', 'Sočna pečena teletina v naravni omaki', 'Brez', [], undefined, [['raw-veal', VEAL, 0.25, 'kg'], ['raw-potato', 'Krompir za peko, pire in blitvo', 0.25, 'kg']], 'grill'],
+  ['hrn-079', 'GLV-28', 'Pečena svinjska rebrca (BBQ / Medeno-gorčična) 500 g', 'mains', 1690, 'reduced', 'Počasi pečena svinjska rebrca s pečenim krompirjem in coleslaw', 'Gorčica', [], undefined, [['raw-pork', PORK, 0.5, 'kg'], ['raw-fries', FRIES, 0.2, 'kg']], 'grill'],
+  ['hrn-080', 'GLV-29', 'Odojek s pečenim krompirjem in mlado čebulo (HR / SI)', 'mains', 1650, 'reduced', 'Hrustljavo pečen odojek s pečenim krompirjem', 'Brez', [], undefined, [['raw-pork', PORK, 0.35, 'kg']], 'grill'],
+  ['hrn-081', 'GLV-30', 'Pašticada z domačimi njoki (HR)', 'mains', 1890, 'reduced', 'Dalmatinska marinirana govedina v omaki suhih sliv in vina z njoki', 'Gluten, sulfiti', [], undefined, [['raw-beef-steak', BEEF_STEAK, 0.22, 'kg'], ['raw-gnocchi', GNOCCHI, 0.22, 'kg']], 'grill'],
+  ['hrn-082', 'GLV-31', 'Goveji zrezek (Ramstek 250 g) v poprovi omaki', 'mains', 2290, 'reduced', 'Sočen goveji ramstek s pečenim krompirčkom in omako zelenega popra', 'Mleko', ['mod-steak-temp'], undefined, [['raw-beef-steak', BEEF_STEAK, 0.25, 'kg']], 'grill'],
+  ['hrn-083', 'GLV-32', 'Goveja pljučna (Biftek na žaru 220 g)', 'mains', 2990, 'reduced', 'Najmehkejši goveji steak z zeliščnim maslom in prilogo', 'Mleko', ['mod-steak-temp'], undefined, [['raw-beef-steak', BEEF_STEAK, 0.22, 'kg']], 'grill'],
+  ['hrn-084', 'GLV-33', 'Svinjski medaljoni oviti v slanino z njoki', 'mains', 1590, 'reduced', 'Medaljoni svinjske ribice v panceti z naravno omako', 'Gluten', [], undefined, [['raw-pork', PORK, 0.22, 'kg'], ['raw-bacon', 'Prekajena slanina / panceta', 0.05, 'kg']], 'grill'],
+
+  // ==================== BALKAN ŽAR & PLOŠČE (mains) ====================
+  ['hrn-085', 'ZAR-01', 'Mali čevapčiči v lepinji (5 kos)', 'mains', 820, 'reduced', 'Pet čevapčičev z žara v lepinji s čebulo in ajvarjem', 'Gluten', [], undefined, [['raw-cevap-mix', CEVAP, 0.14, 'kg'], ['raw-lepinja', LEPINJA, 1, 'kos']], 'grill'],
+  ['hrn-086', 'ZAR-02', 'Banjaluški čevapi s kajmakom (10 kos)', 'mains', 1290, 'reduced', 'Tradicionalni ploščati banjaluški čevapi v lepinji s kajmakom', 'Gluten, mleko', [], undefined, [['raw-cevap-mix', CEVAP, 0.26, 'kg'], ['raw-lepinja', LEPINJA, 1, 'kos']], 'grill'],
+  ['hrn-087', 'ZAR-03', 'Šiš čevap (pikantni na palčki) v lepinji', 'mains', 1190, 'reduced', 'Pikantna začinjena mesna palčka z žara s čebulo in kajmakom', 'Gluten, mleko', [], undefined, [['raw-cevap-mix', CEVAP, 0.24, 'kg'], ['raw-lepinja', LEPINJA, 1, 'kos']], 'grill'],
+  ['hrn-088', 'ZAR-04', 'Navadna pleskavica v lepinji s čebulo', 'mains', 1150, 'reduced', 'Klasična goveja pleskavica 220 g v topli lepinji', 'Gluten', [], undefined, [['raw-cevap-mix', CEVAP, 0.22, 'kg'], ['raw-lepinja', LEPINJA, 1, 'kos']], 'grill'],
+  ['hrn-089', 'ZAR-05', 'Gurmanska pleskavica (sir, slanina, čili) s pomfrijem', 'mains', 1450, 'reduced', 'Pikantna pleskavica s koščki sira in dimljene slanine', 'Gluten, mleko', [], undefined, [['raw-cevap-mix', CEVAP, 0.25, 'kg'], ['raw-bacon', 'Prekajena slanina / panceta', 0.04, 'kg']], 'grill'],
+  ['hrn-090', 'ZAR-06', 'Leskovački uštipci (s sirom in slanino) v lepinji', 'mains', 1390, 'reduced', 'Sočni pikantni mesni uštipci s kajmakom in lepinjo', 'Gluten, mleko', [], undefined, [['raw-cevap-mix', CEVAP, 0.25, 'kg'], ['raw-kajmak', 'Mladi kajmak', 0.05, 'kg']], 'grill'],
+  ['hrn-091', 'ZAR-07', 'Svinjski ražnjiči s pomfrijem in ajvarjem', 'mains', 1350, 'reduced', 'Dve nabodali sočne svinjske vratovine z žara', 'Brez', [], undefined, [['raw-pork', PORK, 0.24, 'kg'], ['raw-fries', FRIES, 0.2, 'kg']], 'grill'],
+  ['hrn-092', 'ZAR-08', 'Piščančji ražnjiči v slanini (Punjena piletina)', 'mains', 1390, 'reduced', 'Piščančja nabodala ovita v slanino s pomfrijem', 'Brez', [], undefined, [['raw-chicken', CHICKEN, 0.22, 'kg'], ['raw-bacon', 'Prekajena slanina / panceta', 0.05, 'kg']], 'grill'],
+  ['hrn-093', 'ZAR-09', 'Dimljena vešalica (Bela ali Polnjena)', 'mains', 1490, 'reduced', 'Sočna svinjska ribica z žara na leskovaški način', 'Mleko', [], undefined, [['raw-pork', PORK, 0.25, 'kg']], 'grill'],
+  ['hrn-094', 'ZAR-10', 'Svinjska vratovina na žaru (250 g) s prebrancem', 'mains', 1350, 'reduced', 'Zapečena svinjska vratovina z žara s pasuljem prebrancem', 'Brez', [], undefined, [['raw-pork', PORK, 0.25, 'kg']], 'grill'],
+  ['hrn-095', 'ZAR-11', 'Mešano meso z žara (za 1 osebo)', 'mains', 1650, 'reduced', 'Čevapčiči, pleskavica, vratovina, piščančji file, klobasa, pomfri, ajvar', 'Gluten', [], undefined, [['raw-cevap-mix', CEVAP, 0.16, 'kg'], ['raw-pork', PORK, 0.12, 'kg'], ['raw-chicken', CHICKEN, 0.1, 'kg']], 'grill'],
+  ['hrn-096', 'ZAR-12', 'Žar plošča za 2 osebi (Čevapi, ražnjiči, pleskavica, vešalica)', 'mains', 3150, 'reduced', 'Bogata plošča z žara za dva s pomfrijem, zelenjavo, kajmakom in lepinjama', 'Gluten, mleko', [], undefined, [['raw-cevap-mix', CEVAP, 0.3, 'kg'], ['raw-pork', PORK, 0.25, 'kg'], ['raw-lepinja', LEPINJA, 2, 'kos']], 'grill'],
+  ['hrn-097', 'ZAR-13', 'Veliki čevapčiči s kajmakom in pomfrijem (brez lepinje)', 'mains', 1290, 'reduced', 'Deset čevapčičev na krožniku s pomfrijem, kajmakom in čebulo', 'Mleko', [], undefined, [['raw-cevap-mix', CEVAP, 0.26, 'kg'], ['raw-fries', FRIES, 0.2, 'kg']], 'grill'],
+
+  // ==================== BURGERJI (mains) ====================
+  ['hrn-098', 'BRG-01', 'Klasični goveji burger s pomfrijem', 'mains', 1190, 'reduced', '180 g goveji polpet, solata, paradižnik, čebula, kumarice, burger omaka', 'Gluten, jajce, gorčica', ['mod-bread', 'mod-add-ons'], undefined, [['raw-beef-minced', BEEF_MINCED, 0.18, 'kg'], ['raw-bread-bun', BUN, 1, 'kos'], ['raw-fries', FRIES, 0.18, 'kg']], 'grill'],
+  ['hrn-099', 'BRG-02', 'Cheeseburger s cheddar sirom in pomfrijem', 'mains', 1290, 'reduced', '180 g govedina, dvojni cheddar, kumarice, hišna omaka in pomfri', 'Gluten, mleko, jajce', ['mod-bread', 'mod-add-ons'], undefined, [['raw-beef-minced', BEEF_MINCED, 0.18, 'kg'], ['raw-cheddar', CHEDDAR, 0.04, 'kg'], ['raw-bread-bun', BUN, 1, 'kos']], 'grill'],
+  ['hrn-100', 'BRG-03', 'BBQ Bacon Burger s karamelizirano čebulo', 'mains', 1390, 'reduced', 'Govedina, hrustljava slanina, cheddar, čebulni obroček, BBQ omaka', 'Gluten, mleko, jajce', ['mod-bread'], undefined, [['raw-beef-minced', BEEF_MINCED, 0.18, 'kg'], ['raw-bacon', 'Prekajena slanina / panceta', 0.05, 'kg'], ['raw-bread-bun', BUN, 1, 'kos']], 'grill'],
+  ['hrn-101', 'BRG-04', 'Dvojni Smash Burger (Double Cheddar & Bacon)', 'mains', 1590, 'reduced', 'Dva 100 g smash polpeta, 3x cheddar, slanina, omaka in pomfri', 'Gluten, mleko, jajce', ['mod-bread'], undefined, [['raw-beef-minced', BEEF_MINCED, 0.22, 'kg'], ['raw-cheddar', CHEDDAR, 0.06, 'kg'], ['raw-bread-bun', BUN, 1, 'kos']], 'grill'],
+  ['hrn-102', 'BRG-05', 'Crispy Chicken Burger s coleslaw solato', 'mains', 1250, 'reduced', 'Hrustljavo ocvrt piščanec v briošu s cheddarjem in medeno gorčično omako', 'Gluten, jajce, mleko, gorčica', ['mod-bread'], undefined, [['raw-chicken', CHICKEN, 0.18, 'kg'], ['raw-bread-bun', BUN, 1, 'kos']], 'fry'],
+  ['hrn-103', 'BRG-06', 'Balkan Burger (pleskavica s kajmakom in ajvarjem)', 'mains', 1290, 'reduced', 'Sočna pleskavica v briošu ali lepinji s kajmakom in pečeno papriko', 'Gluten, mleko', [], undefined, [['raw-cevap-mix', CEVAP, 0.2, 'kg'], ['raw-kajmak', 'Mladi kajmak', 0.05, 'kg']], 'grill'],
+  ['hrn-104', 'BRG-07', 'Tartufata Burger s tartufovo kremo', 'mains', 1490, 'reduced', 'Govedina, zorjeni sir, rukola, krema črnega tartufa in pomfri', 'Gluten, mleko, jajce', ['mod-bread'], undefined, [['raw-beef-minced', BEEF_MINCED, 0.18, 'kg'], ['raw-bread-bun', BUN, 1, 'kos']], 'grill'],
+  ['hrn-105', 'BRG-08', 'Vegi Burger (Camembert / Beyond / Zelenjavni)', 'mains', 1250, 'reduced', 'Popečen zelenjavni polpet ali sir camembert s pomfrijem', 'Gluten, mleko', ['mod-bread'], undefined, [['raw-bread-bun', BUN, 1, 'kos'], ['raw-fries', FRIES, 0.18, 'kg']], 'grill'],
+  ['hrn-106', 'BRG-09', 'Otroški Mini Burger s pomfrijem', 'mains', 850, 'reduced', '100 g goveji burger s sirom, kečapom in majhnim pomfrijem', 'Gluten, mleko', [], undefined, [['raw-beef-minced', BEEF_MINCED, 0.1, 'kg'], ['raw-bread-bun', BUN, 1, 'kos']], 'grill'],
+
+  // ==================== TESTENINE, NJOKI, LAZANJA & RIŽOTE (mains) ====================
+  ['hrn-107', 'TES-01', 'Špageti Bolognese', 'mains', 1190, 'reduced', 'Klasični špageti z počasi kuhano mesno omako in parmezanom', 'Gluten, mleko, zelena', [], undefined, [['raw-pasta', PASTA, 0.14, 'kg'], ['raw-beef-minced', BEEF_MINCED, 0.12, 'kg']], 'grill'],
+  ['hrn-108', 'TES-02', 'Špageti Carbonara (s panceto in rumenjakom)', 'mains', 1250, 'reduced', 'Testenine s hrustljavo panceto, jajcem, parmezanom in poprom', 'Gluten, jajce, mleko', [], undefined, [['raw-pasta', PASTA, 0.14, 'kg'], ['raw-bacon', 'Prekajena slanina / panceta', 0.06, 'kg']], 'grill'],
+  ['hrn-109', 'TES-03', 'Penne Arrabbiata (pikantna paradižnikova)', 'mains', 1050, 'reduced', 'Peresniki s pelati San Marzano, česnom, čilijem in baziliko', 'Gluten', ['mod-spice'], undefined, [['raw-pasta', PASTA, 0.14, 'kg'], ['raw-pelati', 'Paradižnikovi pelati San Marzano', 0.18, 'kg']], 'grill'],
+  ['hrn-110', 'TES-04', 'Tagliatelle s piščancem in brokolijem / gobami', 'mains', 1350, 'reduced', 'Široki rezanci s piščančjimi trakci v smetanovi omaki', 'Gluten, jajce, mleko', [], undefined, [['raw-pasta', PASTA, 0.14, 'kg'], ['raw-chicken', CHICKEN, 0.14, 'kg'], ['raw-cream', CREAM, 0.1, 'l']], 'grill'],
+  ['hrn-111', 'TES-05', 'Fuži / Pljukanci s tartufi (Istra)', 'mains', 1590, 'reduced', 'Tradicionalne istrske testenine v kremi črnega tartufa in parmezana', 'Gluten, mleko', [], undefined, [['raw-pasta', PASTA, 0.15, 'kg'], ['raw-cream', CREAM, 0.12, 'l']], 'grill'],
+  ['hrn-112', 'TES-06', 'Testenine z gamberi in bučkami (na belo ali rdeče)', 'mains', 1550, 'reduced', 'Testenine z jadranskimi kozicami, bučkami, česnom in belim vinom', 'Gluten, raki, sulfiti', [], undefined, [['raw-pasta', PASTA, 0.14, 'kg'], ['raw-shrimp', 'Gamberi in škampi očiščeni', 0.13, 'kg']], 'grill'],
+  ['hrn-113', 'TES-07', 'Špageti s morskimi sadeži (Frutti di mare)', 'mains', 1650, 'reduced', 'Špageti s škampi, dagnjami, lignji, česnom in peteršiljem', 'Gluten, raki, mehkužci', [], undefined, [['raw-pasta', PASTA, 0.14, 'kg'], ['raw-shrimp', 'Gamberi in škampi očiščeni', 0.1, 'kg']], 'grill'],
+  ['hrn-114', 'TES-08', 'Njoki Štirje siri (4 formaggi)', 'mains', 1250, 'reduced', 'Krompirjevi njoki v kremni omaki gorgonzole, mozzarelle, edamca in parmezana', 'Gluten, mleko', [], undefined, [['raw-gnocchi', GNOCCHI, 0.22, 'kg'], ['raw-cream', CREAM, 0.12, 'l']], 'grill'],
+  ['hrn-115', 'TES-09', 'Njoki s piščancem in jurčki', 'mains', 1390, 'reduced', 'Krompirjevi njoki s piščančjim filejem in jurčki v smetanovi omaki', 'Gluten, mleko', [], undefined, [['raw-gnocchi', GNOCCHI, 0.22, 'kg'], ['raw-chicken', CHICKEN, 0.13, 'kg']], 'grill'],
+  ['hrn-116', 'TES-10', 'Njoki z govejim golažem', 'mains', 1450, 'reduced', 'Domači njoki s počasi dušenim govejim golažem', 'Gluten', [], undefined, [['raw-gnocchi', GNOCCHI, 0.22, 'kg']], 'grill'],
+  ['hrn-117', 'TES-11', 'Mesna lazanja iz peči (Lasagna Bolognese)', 'mains', 1350, 'reduced', 'Plasti testa, ragu bolognese, bešamel, mozzarella in parmezan', 'Gluten, mleko, jajce', [], undefined, [['raw-beef-minced', BEEF_MINCED, 0.15, 'kg'], ['raw-mozzarella', 'Mozzarella Fior di Latte', 0.08, 'kg']], 'grill'],
+  ['hrn-118', 'TES-12', 'Zelenjavna lazanja / Špinača & rikota kaneloni', 'mains', 1290, 'reduced', 'Gratinirane testenine z zelenjavo ali rikoto in špinačo', 'Gluten, mleko, jajce', [], undefined, undefined, 'grill'],
+  ['hrn-119', 'TES-13', 'Rižota s piščancem in zelenjavo', 'mains', 1290, 'reduced', 'Kremna rižota s piščančjimi koščki, bučkami in parmezanom', 'Mleko', [], undefined, [['raw-rice', RICE, 0.11, 'kg'], ['raw-chicken', CHICKEN, 0.14, 'kg']], 'grill'],
+  ['hrn-120', 'TES-14', 'Rižota z morskimi sadeži / gamberi', 'mains', 1590, 'reduced', 'Dalmatinska rižota z gamberi, lignji, vinom in maslom', 'Raki, mehkužci, mleko, sulfiti', [], undefined, [['raw-rice', RICE, 0.11, 'kg'], ['raw-shrimp', 'Gamberi in škampi očiščeni', 0.13, 'kg']], 'grill'],
+  ['hrn-121', 'TES-15', 'Črna rižota s sipami (Crni rižot HR)', 'mains', 1650, 'reduced', 'Pristna dalmatinska črna rižota s sipinim črnilom in parmezanom', 'Mehkužci, mleko, sulfiti', [], undefined, [['raw-rice', RICE, 0.11, 'kg']], 'grill'],
+
+  // ==================== RIBE & MORSKE JEDI (mains) ====================
+  ['hrn-122', 'RIB-01', 'Polnjeni ocvrti lignji s šunko in sirom', 'mains', 1690, 'reduced', 'Hrustljavi panirani lignji polnjeni s šunko in sirom, pomfri, tatarska', 'Mehkužci, gluten, jajce, mleko', [], undefined, [['raw-calamari', 'Jadranski in patagonski lignji', 0.25, 'kg'], ['raw-fries', FRIES, 0.2, 'kg']], 'fry'],
+  ['hrn-123', 'RIB-02', 'Lignji po pariško s pomfrijem', 'mains', 1550, 'reduced', 'Lignji v rahlem jajčnem testu s tatarsko omako', 'Mehkužci, gluten, jajce', [], undefined, [['raw-calamari', 'Jadranski in patagonski lignji', 0.25, 'kg']], 'fry'],
+  ['hrn-124', 'RIB-03', 'Brancin na žaru z blitvo in krompirjem (350 g)', 'mains', 1990, 'reduced', 'Sveži jadranski brancin na žaru s tržaško omako in blitvo', 'Ribe', [], undefined, [['raw-whitefish', 'Orada in brancin (sveža riba)', 0.35, 'kg'], ['raw-potato', 'Krompir za peko, pire in blitvo', 0.2, 'kg']], 'grill'],
+  ['hrn-125', 'RIB-04', 'Orada na žaru z blitvo in krompirjem (350 g)', 'mains', 1990, 'reduced', 'Sveža jadranska orada z žara z olivnim oljem in česnom', 'Ribe', [], undefined, [['raw-whitefish', 'Orada in brancin (sveža riba)', 0.35, 'kg'], ['raw-potato', 'Krompir za peko, pire in blitvo', 0.2, 'kg']], 'grill'],
+  ['hrn-126', 'RIB-05', 'Postrv na žaru (po tržaško) s krompirjem', 'mains', 1550, 'reduced', 'Sveža potočna postrv z žara s tržaškim prelivom in slanim krompirjem', 'Ribe', [], undefined, [['raw-potato', 'Krompir za peko, pire in blitvo', 0.22, 'kg']], 'grill'],
+  ['hrn-127', 'RIB-06', 'Lososov steak na žaru z žar zelenjavo', 'mains', 2190, 'reduced', 'Debel file lososa z žara na zelenjavi s koprovo omako', 'Ribe', [], undefined, [['raw-salmon', 'Sveži file lososa', 0.22, 'kg']], 'grill'],
+  ['hrn-128', 'RIB-07', 'Tunin steak na žaru s sezamom in blitvo', 'mains', 2290, 'reduced', 'Kratko pečen jadranski tunin steak z rukolo in blitvo', 'Ribe, sezam', ['mod-steak-temp'], undefined, undefined, 'grill'],
+  ['hrn-129', 'RIB-08', 'Girice / Inčuni ocvrti (mala ribica s krompirjem)', 'mains', 1150, 'reduced', 'Hrustljavo ocvrte morske ribice z limono in kruhom', 'Ribe, gluten', [], undefined, undefined, 'fry'],
+  ['hrn-130', 'RIB-09', 'Riblja plošča za 2 osebi (brancin, lignji, škampi, blitva)', 'mains', 4600, 'reduced', 'Mešana morska plošča z žara s tržaško omako in blitvo', 'Ribe, raki, mehkužci', [], undefined, [['raw-whitefish', 'Orada in brancin (sveža riba)', 0.45, 'kg'], ['raw-calamari', 'Jadranski in patagonski lignji', 0.3, 'kg']], 'grill'],
+  ['hrn-131', 'RIB-10', 'Fish & Chips (oslič v pivskem testu s pomfrijem)', 'mains', 1350, 'reduced', 'Hrustljavi file bele ribe v pivskem testu s tatarsko omako', 'Ribe, gluten, jajce', [], undefined, [['raw-fries', FRIES, 0.22, 'kg']], 'fry'],
+];
+
+export const FOOD_MAINS_AND_GRILL_ITEMS: MenuItem[] =
+  MAINS_AND_GRILL_TUPLES.map(buildCatalogItem);

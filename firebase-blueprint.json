@@ -1,0 +1,270 @@
+{
+  "entities": {
+    "Workspace": {
+      "title": "Workspace",
+      "description": "Root restaurant workspace belonging to a verified Google user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "restaurantName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "seededAt": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "restaurantName", "createdAt", "updatedAt"]
+    },
+    "ConfigDoc": {
+      "title": "ConfigDoc",
+      "description": "Compact workspace configuration document (settings, operators, categories, modifierGroups, discountRules).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "kind": {
+          "type": "string",
+          "enum": ["settings", "operators", "categories", "modifierGroups", "discountRules"]
+        },
+        "data": { "type": "object" },
+        "items": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "kind", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "POS menu item with price, DDV category, station, and stock tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "priceCents": { "type": "number" },
+        "stockUnit": { "type": "string", "maxLength": 16 },
+        "recipeIngredients": { "type": "array", "description": "Recipe ingredients deducted from tracked stock upon sale." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "priceCents", "updatedAt"]
+    },
+    "RestaurantTable": {
+      "title": "RestaurantTable",
+      "description": "Dining room or terrace table with live occupancy state.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "number": { "type": "number" },
+        "status": { "type": "string", "enum": ["available", "seated", "needs_cleaning"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "number", "status", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Live POS order/receipt with lines, DDV totals, payments, refunds, and fiscal demo codes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "serviceStatus": {
+          "type": "string",
+          "enum": ["draft", "sent", "preparing", "ready", "served", "closed", "canceled"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["unpaid", "partially_paid", "paid", "partially_refunded", "refunded"]
+        },
+        "openedAt": { "type": "string", "maxLength": 64 },
+        "settlementKind": {
+          "type": "string",
+          "enum": ["sale", "internal_consumption", "representation", "delivery_note"]
+        },
+        "courseCalled": { "type": "number" },
+        "correctedFromOrderId": { "type": "string", "maxLength": 128 },
+        "correctedFromOrderNumber": { "type": "string", "maxLength": 80 },
+        "recipientNote": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "orderNumber", "serviceStatus", "paymentStatus", "openedAt", "updatedAt"]
+    },
+    "OrderHistory": {
+      "title": "OrderHistory",
+      "description": "Archived historical orders for reporting and charts.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "openedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "orderNumber", "openedAt", "updatedAt"]
+    },
+    "Shift": {
+      "title": "Shift",
+      "description": "Cash register shift with float, cash/card sales, refunds, cash movements, and closing variance.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["open", "closed"] },
+        "openedAt": { "type": "string", "maxLength": 64 },
+        "handoffToOperatorId": { "type": "string", "maxLength": 128 },
+        "handoffToOperatorName": { "type": "string", "maxLength": 120 },
+        "handoffAmountCents": { "type": "number" },
+        "handoffFromShiftId": { "type": "string", "maxLength": 128 },
+        "handoffFromOperatorName": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "status", "openedAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Private restaurant customer profile containing PII (phone, email, notes).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "name", "updatedAt"]
+    },
+    "Reservation": {
+      "title": "Reservation",
+      "description": "Table reservation containing guest contact details (PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["booked", "arrived", "seated", "no_show", "cancelled"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "guestName", "date", "status", "updatedAt"]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "Walk-in waitlist entry containing guest contact details (PII).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "guestName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["waiting", "notified", "seated", "cancelled", "left"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "guestName", "status", "updatedAt"]
+    },
+    "StockLogEntry": {
+      "title": "StockLogEntry",
+      "description": "Audit log entry for inventory adjustments and sales deductions.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "menuItemId": { "type": "string", "maxLength": 128 },
+        "timestamp": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "menuItemId", "timestamp", "updatedAt"]
+    },
+    "DeliveryNote": {
+      "title": "DeliveryNote",
+      "description": "Supplier delivery note / goods received voucher (dobavnica / prevzemnica) with line items and costs.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "docNumber": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "supplier": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "docDate": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "receivedAt": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "scope": { "type": "string", "enum": ["drinks", "food", "all"] },
+        "operatorName": { "type": "string", "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 500 },
+        "totalCostCents": { "type": "number" },
+        "lineCount": { "type": "number" },
+        "lines": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "docNumber", "supplier", "docDate", "receivedAt", "lines", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Official employee attendance record (ZEPDSV-A) tracking clock-in, clock-out, break, and special hours.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "operatorId": { "type": "string", "maxLength": 128 },
+        "operatorName": { "type": "string", "maxLength": 120 },
+        "clockIn": { "type": "string", "maxLength": 64 },
+        "clockOut": { "type": "string", "maxLength": 64 },
+        "state": { "type": "string", "enum": ["present", "on_break", "on_business_trip", "completed"] },
+        "breakMinutes": { "type": "number" },
+        "regularHours": { "type": "number" },
+        "overtimeHours": { "type": "number" },
+        "nightHours": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "operatorId", "operatorName", "clockIn", "state", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/workspaces/{ownerId}": {
+      "schema": { "$ref": "#/entities/Workspace" },
+      "description": "Owner-scoped POS workspace metadata."
+    },
+    "/workspaces/{ownerId}/config/{configId}": {
+      "schema": { "$ref": "#/entities/ConfigDoc" },
+      "description": "Settings, operators, categories, modifierGroups, discountRules."
+    },
+    "/workspaces/{ownerId}/menuItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Live menu items."
+    },
+    "/workspaces/{ownerId}/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/RestaurantTable" },
+      "description": "Live dining room and terrace tables."
+    },
+    "/workspaces/{ownerId}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Live and recent orders."
+    },
+    "/workspaces/{ownerId}/orderHistory/{orderId}": {
+      "schema": { "$ref": "#/entities/OrderHistory" },
+      "description": "Historical archived orders for reports."
+    },
+    "/workspaces/{ownerId}/shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/Shift" },
+      "description": "Cash register shifts."
+    },
+    "/workspaces/{ownerId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Customer profiles with private contact info."
+    },
+    "/workspaces/{ownerId}/reservations/{reservationId}": {
+      "schema": { "$ref": "#/entities/Reservation" },
+      "description": "Guest reservations with private contact info."
+    },
+    "/workspaces/{ownerId}/waitlist/{entryId}": {
+      "schema": { "$ref": "#/entities/WaitlistEntry" },
+      "description": "Walk-in waitlist entries."
+    },
+    "/workspaces/{ownerId}/stockLog/{logId}": {
+      "schema": { "$ref": "#/entities/StockLogEntry" },
+      "description": "Inventory change audit log."
+    },
+    "/workspaces/{ownerId}/deliveryNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/DeliveryNote" },
+      "description": "Received supplier delivery notes (dobavnice / prevzemnica)."
+    },
+    "/workspaces/{ownerId}/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Employee attendance records (ZEPDSV-A)."
+    }
+  }
+}
