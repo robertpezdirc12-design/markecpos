@@ -15,6 +15,7 @@ import { formatGoogleAuthError, isPopupCancelledError } from './firebase';
 import { buildTickets } from './lib/kds';
 import { evaluateWorkTimeControl } from './lib/attendance';
 import { activeScheduledRules } from './lib/discounts';
+import { splitOrderLines } from './lib/splitOrderLines';
 import { canSend, computeSendStockChanges, roundStockQty, stockStatus } from './lib/stock';
 import { useNow } from './hooks/useNow';
 import { Navigation } from './components/Navigation';
@@ -359,42 +360,9 @@ export function App() {
     const menuItemsMap = new Map<string, MenuItem>(menuItems.map((m) => [m.id, m]));
     const discountRulesMap = new Map<string, DiscountRule>(discountRules.map((r) => [r.id, r]));
 
-    const remainingLines: OrderLine[] = [];
-    const movedLines: OrderLine[] = [];
+    const { remainingLines, movedLines } = splitOrderLines(sourceOrder, moveQtyByLineId);
 
-    for (const line of sourceOrder.lines) {
-      const moveQty = !line.voided ? moveQtyByLineId[line.id] || 0 : 0;
-      if (moveQty <= 0) {
-        remainingLines.push(line);
-        continue;
-      }
-
-      if (moveQty >= line.quantity) {
-        movedLines.push({ ...line, id: `line-split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` });
-        continue;
-      }
-
-      const stayQty = line.quantity - moveQty;
-      const movedDiscountCents = Math.round((line.lineDiscountCents * moveQty) / line.quantity);
-      const stayDiscountCents = line.lineDiscountCents - movedDiscountCents;
-
-      remainingLines.push({
-        ...line,
-        quantity: stayQty,
-        lineTotalCents: line.unitPriceCentsSnapshot * stayQty,
-        lineDiscountCents: stayDiscountCents,
-      });
-
-      movedLines.push({
-        ...line,
-        id: `line-split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        quantity: moveQty,
-        lineTotalCents: line.unitPriceCentsSnapshot * moveQty,
-        lineDiscountCents: movedDiscountCents,
-      });
-    }
-
-    const origAfterLines = Math.max(
+        const origAfterLines = Math.max(
       0,
       sourceOrder.subtotalCents - sourceOrder.compCents - sourceOrder.lineDiscountCents
     );
