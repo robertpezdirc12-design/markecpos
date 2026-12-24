@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { verifyFirebaseIdToken } from './serverFirebaseAuth.ts';
+import { verifyFirebaseIdToken } from './serverFirebaseAuth.js';
 import {
   deleteTenantCertificate,
   getTenantCertBundle,
@@ -10,7 +10,7 @@ import {
   saveTenantCertificate,
   signWithTenantCertificate,
   testTenantCertificate,
-} from './serverFiscalVault.ts';
+} from './serverFiscalVault.js';
 import {
   buildEchoSoapXml,
   buildPremiseRegistrationSoapXml,
@@ -19,7 +19,7 @@ import {
   OFFICIAL_ENDPOINTS,
   postSoapWithMutualTls,
   type PremisePayload,
-} from './serverFiscalSoap.ts';
+} from './serverFiscalSoap.js';
 
 interface FiscalPayload {
   country: 'SI' | 'HR';

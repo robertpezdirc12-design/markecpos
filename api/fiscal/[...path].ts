@@ -1,4 +1,4 @@
-import { handleFiscalRequest } from '../../fiscalApiHandlers.ts';
+import { handleFiscalRequest } from '../_lib/fiscalApiHandlers.js';
 
 export const config = { maxDuration: 30 };
 

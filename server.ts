@@ -1,7 +1,7 @@
 import path from 'node:path';
 import express, { type Request, type Response } from 'express';
 import { createServer as createViteServer } from 'vite';
-import { handleFiscalRequest } from './fiscalApiHandlers.ts';
+import { handleFiscalRequest } from './api/_lib/fiscalApiHandlers.ts';
 
 const PORT = 3000;
 
@@ -9,7 +9,7 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '512kb' }));
 
-  // All fiscal endpoints live in fiscalApiHandlers.ts and are shared with the Vercel Function (api/fiscal/[...path].ts)
+  // All fiscal endpoints live in api/_lib/fiscalApiHandlers.ts and are shared with the Vercel Function (api/fiscal/[...path].ts)
   app.use('/api/fiscal', async (req: Request, res: Response) => {
     try {
       const result = await handleFiscalRequest({

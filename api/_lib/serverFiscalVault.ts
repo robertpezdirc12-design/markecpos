@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import forge from 'node-forge';
-import { getFirebaseProjectId, getFirestoreDatabaseId } from './serverFirebaseAuth.ts';
+import { getFirebaseProjectId, getFirestoreDatabaseId } from './serverFirebaseAuth.js';
 
 export interface TenantCertMetadata {
   configured: true;
