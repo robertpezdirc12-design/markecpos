@@ -68,6 +68,10 @@ export type SettlementKind =
 
 export type CourseNumber = 1 | 2 | 3;
 
+export type EmploymentType = 'full_time' | 'hours_per_day' | 'student' | 'external';
+
+export type WorkTimeControlMode = 'none' | 'warn' | 'block';
+
 export interface Operator {
   id: string;
   name: string;
@@ -76,6 +80,14 @@ export interface Operator {
   role: 'manager' | 'server' | 'cashier';
   pin: string;
   taxId?: string;
+  // ZEPDSV-A evidence delovnega časa
+  employmentType?: EmploymentType;
+  dailyHours?: number; // normativ za 'hours_per_day' (npr. 4, 6)
+  irregularWorkTime?: boolean; // neenakomeren delovni čas (sorazmeren plačan odmor)
+  workTimeControl?: WorkTimeControlMode; // opozorilo/prepoved ob prekoračitvi
+  maxAnnualOvertimeHours?: number; // maksimalno letno izplačilo nadur (največ 230)
+  workTimeTrackStartDate?: string; // datum začetka vodenja delovnega časa (YYYY-MM-DD)
+  noPaidTransport?: boolean; // nima plačanega prevoza na delo
 }
 
 export interface RestaurantSettings {
@@ -118,6 +130,13 @@ export interface RestaurantSettings {
   printerPaperWidth?: '80mm' | '58mm';
   vkrSerialNumber?: string;
   compReasons: string[];
+  // ZEPDSV-A evidence delovnega časa
+  workTimeBreakMode?: 'manual' | 'ask_on_exit'; // a) ročno beleženje odmora, b) vprašanje ob odhodu
+  workTimeReviewDay?: number; // 0 = vsak dan, 1 = ponedeljek ... 7 = nedelja
+  preventClockOutWithOpenOrders?: boolean; // prepove odhod ob odprtih naročilih
+  requireClockInForSales?: boolean; // za prodajo v blagajni mora imeti registriran prihod na delo
+  maxDailyHours?: number; // največ ur dnevno za polno zaposlitev (privzeto 13)
+  minRestHours?: number; // najmanj počitka med delovnima dnevoma (privzeto 11)
 }
 
 export interface Category {
@@ -544,6 +563,37 @@ export interface AttendanceRecord {
   correctedBy?: string | null; // Manager name if edited
   correctionReason?: string | null;
   updatedAt?: string;
+  breakSource?: 'manual' | 'ask_on_exit';
+}
+
+export type WorkTimeEntryType =
+  | 'vacation_use' // koriščenje dopusta (zmanjša dopust)
+  | 'absence' // druge odsotnosti (izredni dopust, bolniška, nega otroka ...)
+  | 'hours_set' // določitev stanja ur
+  | 'hours_correction' // korekcija stanja ur (lahko negativna)
+  | 'vacation_grant' // določitev dopusta
+  | 'vacation_offset' // pokrivanje minusa ur z dopustom
+  | 'overtime_payout'; // izplačilo nadur (zmanjša stanje ur)
+
+export type AbsenceKind =
+  | 'extra_leave'
+  | 'unpaid_leave'
+  | 'sick_leave'
+  | 'child_care'
+  | 'blood_donation'
+  | 'other';
+
+export interface WorkTimeEntry {
+  id: string;
+  operatorId: string;
+  operatorName: string;
+  date: string; // YYYY-MM-DD (lokalni datum)
+  type: WorkTimeEntryType;
+  minutes: number; // za 'hours_correction' je lahko negativen
+  absenceKind?: AbsenceKind;
+  note?: string;
+  createdAt: string;
+  createdBy?: string;
 }
 
 

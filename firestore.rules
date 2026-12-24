@@ -338,6 +338,28 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidWorkTimeEntry(data, ownerId, entryId) {
+      return data.ownerId == ownerId
+        && data.ownerId == request.auth.uid
+        && data.id == entryId
+        && data.keys().hasAll(['ownerId', 'id', 'operatorId', 'operatorName', 'date', 'type', 'minutes', 'updatedAt'])
+        && data.keys().hasOnly([
+          'ownerId', 'id', 'operatorId', 'operatorName', 'date', 'type', 'minutes',
+          'absenceKind', 'note', 'createdAt', 'createdBy', 'updatedAt'
+        ])
+        && isValidStr(data.operatorId, 1, 128)
+        && isValidStr(data.operatorName, 1, 120)
+        && isValidStr(data.date, 1, 32)
+        && data.type in ['vacation_use', 'absence', 'hours_set', 'hours_correction', 'vacation_grant', 'vacation_offset', 'overtime_payout']
+        && data.minutes is number && data.minutes >= -10000000 && data.minutes <= 10000000
+        && isValidOptStr(data, 'absenceKind', 32)
+        && isValidOptStr(data, 'note', 500)
+        && isValidOptStr(data, 'createdAt', 64)
+        && isValidOptStr(data, 'createdBy', 120)
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // ---- Workspace Root ----
     match /workspaces/{ownerId} {
       allow get: if isValidId(ownerId) && isOwner(ownerId);
@@ -535,6 +557,21 @@ service cloud.firestore {
           && incoming().ownerId == existing().ownerId
           && incoming().id == existing().id;
         allow delete: if isValidId(ownerId) && isValidId(recordId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
+      }
+
+      match /workTimeEntries/{entryId} {
+        allow get: if isValidId(ownerId) && isValidId(entryId) && isOwner(ownerId);
+        allow list: if isOwner(ownerId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isValidId(ownerId) && isValidId(entryId)
+          && isOwner(ownerId)
+          && isValidWorkTimeEntry(incoming(), ownerId, entryId)
+          && hasWorkspace(ownerId);
+        allow update: if isValidId(ownerId) && isValidId(entryId)
+          && isOwner(ownerId)
+          && isValidWorkTimeEntry(incoming(), ownerId, entryId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id;
+        allow delete: if isValidId(ownerId) && isValidId(entryId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
       }
     }
   }

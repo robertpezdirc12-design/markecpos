@@ -50,7 +50,18 @@ interface SettingsViewProps {
   onSaveSettings: (settings: RestaurantSettings) => void;
   onSaveOperators: (operators: Operator[]) => void;
   onSyncFiscalQueue: (orderIds?: string[]) => Promise<{ synced: number; failed: number }>;
-  onExportCSV: (type: 'orders' | 'history' | 'payments' | 'shifts' | 'menu' | 'customers' | 'attendance') => void;
+  onExportCSV: (
+    type:
+      | 'orders'
+      | 'history'
+      | 'payments'
+      | 'shifts'
+      | 'menu'
+      | 'customers'
+      | 'attendance'
+      | 'attendance_events'
+      | 'accounting'
+  ) => void;
   onResetDemoData: () => void;
   onShowToast: (msg: string, type: 'success' | 'warning' | 'error' | 'info') => void;
 }
@@ -127,6 +138,20 @@ export function SettingsView({
     settings.printerPaperWidth ?? '80mm'
   );
   const [vkrSerialNumber, setVkrSerialNumber] = useState(settings.vkrSerialNumber || '');
+  const [workTimeBreakMode, setWorkTimeBreakMode] = useState<'manual' | 'ask_on_exit'>(
+    settings.workTimeBreakMode === 'ask_on_exit' ? 'ask_on_exit' : 'manual'
+  );
+  const [workTimeReviewDay, setWorkTimeReviewDay] = useState(
+    String(settings.workTimeReviewDay ?? 0)
+  );
+  const [preventClockOutWithOpenOrders, setPreventClockOutWithOpenOrders] = useState(
+    Boolean(settings.preventClockOutWithOpenOrders)
+  );
+  const [requireClockInForSales, setRequireClockInForSales] = useState(
+    Boolean(settings.requireClockInForSales)
+  );
+  const [maxDailyHours, setMaxDailyHours] = useState(String(settings.maxDailyHours ?? 13));
+  const [minRestHours, setMinRestHours] = useState(String(settings.minRestHours ?? 11));
 
   // Fiscal backend & XML preview state
   const [serverStatus, setServerStatus] = useState<FiscalServerStatus | null>(null);
@@ -159,6 +184,15 @@ export function SettingsView({
   const [opPin, setOpPin] = useState('');
   const [showPin, setShowPin] = useState(false);
   const [pinError, setPinError] = useState('');
+  const [opEmploymentType, setOpEmploymentType] = useState<
+    'full_time' | 'hours_per_day' | 'student' | 'external'
+  >('full_time');
+  const [opDailyHours, setOpDailyHours] = useState('4');
+  const [opIrregular, setOpIrregular] = useState(true);
+  const [opWorkControl, setOpWorkControl] = useState<'none' | 'warn' | 'block'>('none');
+  const [opMaxAnnualOvertime, setOpMaxAnnualOvertime] = useState('170');
+  const [opTrackStart, setOpTrackStart] = useState('');
+  const [opNoTransport, setOpNoTransport] = useState(false);
 
   // Reset confirmation state
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
@@ -495,6 +529,12 @@ export function SettingsView({
       registerTileStyle,
       printerPaperWidth,
       vkrSerialNumber: vkrSerialNumber.trim(),
+      workTimeBreakMode,
+      workTimeReviewDay: Math.min(7, Math.max(0, Math.round(Number(workTimeReviewDay) || 0))),
+      preventClockOutWithOpenOrders,
+      requireClockInForSales,
+      maxDailyHours: Math.min(24, Math.max(1, Number(String(maxDailyHours).replace(',', '.')) || 13)),
+      minRestHours: Math.min(24, Math.max(0, Number(String(minRestHours).replace(',', '.')) || 11)),
     };
 
     onSaveSettings(updated);
@@ -509,12 +549,26 @@ export function SettingsView({
       setOpRole(op.role || 'server');
       setOpTaxId(op.taxId || '');
       setOpPin(op.pin || '1234');
+      setOpEmploymentType(op.employmentType || 'full_time');
+      setOpDailyHours(String(op.dailyHours ?? (op.employmentType === 'hours_per_day' ? 4 : 8)));
+      setOpIrregular(Boolean(op.irregularWorkTime));
+      setOpWorkControl(op.workTimeControl || 'none');
+      setOpMaxAnnualOvertime(String(op.maxAnnualOvertimeHours ?? 170));
+      setOpTrackStart(op.workTimeTrackStartDate || '');
+      setOpNoTransport(Boolean(op.noPaidTransport));
     } else {
       setEditingOp(null);
       setOpName('');
       setOpRole('server');
       setOpTaxId('');
       setOpPin('1234');
+      setOpEmploymentType('full_time');
+      setOpDailyHours('4');
+      setOpIrregular(true);
+      setOpWorkControl('none');
+      setOpMaxAnnualOvertime('170');
+      setOpTrackStart('');
+      setOpNoTransport(false);
     }
     setPinError('');
     setShowPin(false);
@@ -548,6 +602,16 @@ export function SettingsView({
               role: opRole,
               pin: opPin.trim(),
               taxId: opTaxId.trim(),
+              employmentType: opEmploymentType,
+              dailyHours: Math.min(24, Math.max(1, Number(String(opDailyHours).replace(',', '.')) || 4)),
+              irregularWorkTime: opIrregular,
+              workTimeControl: opWorkControl,
+              maxAnnualOvertimeHours: Math.min(
+                230,
+                Math.max(0, Math.round(Number(opMaxAnnualOvertime) || 170))
+              ),
+              workTimeTrackStartDate: opTrackStart.trim() ? opTrackStart.trim() : undefined,
+              noPaidTransport: opNoTransport,
             }
           : o
       );
@@ -559,6 +623,16 @@ export function SettingsView({
         role: opRole,
         pin: opPin.trim(),
         taxId: opTaxId.trim(),
+        employmentType: opEmploymentType,
+        dailyHours: Math.min(24, Math.max(1, Number(String(opDailyHours).replace(',', '.')) || 4)),
+        irregularWorkTime: opIrregular,
+        workTimeControl: opWorkControl,
+        maxAnnualOvertimeHours: Math.min(
+          230,
+          Math.max(0, Math.round(Number(opMaxAnnualOvertime) || 170))
+        ),
+        workTimeTrackStartDate: opTrackStart.trim() ? opTrackStart.trim() : undefined,
+        noPaidTransport: opNoTransport,
         active: true,
       };
       updated = [...operators, newOp];
@@ -1397,6 +1471,24 @@ export function SettingsView({
                         : 'Natakar'}
                     </span>
                     <span>• PIN: ••••</span>
+                    <span className="text-[11px]">
+                      •{' '}
+                      {op.employmentType === 'hours_per_day'
+                        ? `${op.dailyHours ?? 4} h/dan`
+                        : op.employmentType === 'student'
+                        ? 'Študent'
+                        : op.employmentType === 'external'
+                        ? 'Zunanji'
+                        : 'Polna zaposlitev'}
+                      {op.irregularWorkTime ? ' · neenakomeren' : ''}
+                      {op.workTimeControl === 'block'
+                        ? ' · blokada'
+                        : op.workTimeControl === 'warn'
+                        ? ' · opozorilo'
+                        : ''}
+                      {op.workTimeTrackStartDate ? ` · od ${op.workTimeTrackStartDate}` : ''}
+                      {op.noPaidTransport ? ' · brez prevoza' : ''}
+                    </span>
                     {op.taxId ? (
                       <span className="font-mono text-[11px]">
                         • {fiscalCountry === 'HR' ? 'OIB' : 'DŠ'}: {op.taxId}
@@ -1535,6 +1627,128 @@ export function SettingsView({
           </div>
         </div>
 
+        {/* 4b. Evidenca delovnega časa (ZEPDSV-A) */}
+        <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
+          <div className="flex items-center gap-2 pb-2 border-b border-[#DEDFD8]">
+            <h2 className="text-[17px] font-bold text-[#282824]">
+              Evidenca delovnega časa (ZEPDSV-A)
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div>
+              <span className="text-[13px] font-medium text-[#282824] block mb-1">
+                Vodenje odmora
+              </span>
+              <div className="grid grid-cols-1 gap-2">
+                <label className={`min-h-11 px-3 py-2 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${workTimeBreakMode === 'manual' ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]' : 'border-[#DEDFD8]'}`}>
+                  <input
+                    type="radio"
+                    name="wt-break-mode"
+                    checked={workTimeBreakMode === 'manual'}
+                    onChange={() => setWorkTimeBreakMode('manual')}
+                    className="accent-[#3D580B]"
+                  />
+                  <span>Delavec zabeleži odhod in prihod iz odmora</span>
+                </label>
+                <label className={`min-h-11 px-3 py-2 rounded-[6px] border flex items-center gap-2 text-[13px] font-semibold cursor-pointer ${workTimeBreakMode === 'ask_on_exit' ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]' : 'border-[#DEDFD8]'}`}>
+                  <input
+                    type="radio"
+                    name="wt-break-mode"
+                    checked={workTimeBreakMode === 'ask_on_exit'}
+                    onChange={() => setWorkTimeBreakMode('ask_on_exit')}
+                    className="accent-[#3D580B]"
+                  />
+                  <span>Če ni beležil odmora, ga ob odhodu vpraša, koliko ga je izrabil</span>
+                </label>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="wt-review-day" className="text-[13px] font-medium text-[#282824] block mb-1">
+                Dan v tednu za pregled stanja ur zaposlenega
+              </label>
+              <select
+                id="wt-review-day"
+                value={workTimeReviewDay}
+                onChange={(e) => setWorkTimeReviewDay(e.target.value)}
+                className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] text-[14px] bg-white"
+              >
+                <option value="0">Vsak dan</option>
+                <option value="1">Ponedeljek</option>
+                <option value="2">Torek</option>
+                <option value="3">Sreda</option>
+                <option value="4">Četrtek</option>
+                <option value="5">Petek</option>
+                <option value="6">Sobota</option>
+                <option value="7">Nedelja</option>
+              </select>
+              <span className="text-[11px] text-[#63635D] block mt-1">
+                Drugi dni zaposleni gumba »Moje delo« ne vidijo.
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="wt-max-daily" className="text-[13px] font-medium text-[#282824] block mb-1">
+                  Največ ur dnevno (polna zaposlitev)
+                </label>
+                <input
+                  id="wt-max-daily"
+                  type="number"
+                  min={1}
+                  max={24}
+                  value={maxDailyHours}
+                  onChange={(e) => setMaxDailyHours(e.target.value)}
+                  className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="wt-min-rest" className="text-[13px] font-medium text-[#282824] block mb-1">
+                  Najmanj počitka med dnevi (ure)
+                </label>
+                <input
+                  id="wt-min-rest"
+                  type="number"
+                  min={0}
+                  max={24}
+                  value={minRestHours}
+                  onChange={(e) => setMinRestHours(e.target.value)}
+                  className="h-11 px-3 w-full rounded-[6px] border border-[#DEDFD8] text-[14px] tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2.5 justify-center">
+              <label className="flex items-start gap-2 text-[13px] text-[#282824] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={requireClockInForSales}
+                  onChange={(e) => setRequireClockInForSales(e.target.checked)}
+                  className="mt-0.5 accent-[#3D580B]"
+                />
+                <span>
+                  Za prodajo v blagajni mora imeti registriran prihod na delo
+                </span>
+              </label>
+              <label className="flex items-start gap-2 text-[13px] text-[#282824] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={preventClockOutWithOpenOrders}
+                  onChange={(e) => setPreventClockOutWithOpenOrders(e.target.checked)}
+                  className="mt-0.5 accent-[#3D580B]"
+                />
+                <span>
+                  Prepove odhod z dela, dokler ima zaposleni odprta naročila (brez možnosti »vseeno zaključi«)
+                </span>
+              </label>
+            </div>
+          </div>
+          <p className="text-[12px] text-[#63635D]">
+            Tip zaposlitve, neenakomeren delovni čas in način opozarjanja (brez / opozorilo / prepoved) nastavite pri vsakem operaterju.
+          </p>
+        </div>
+
         {/* 5. Backup, CSV Export & Demo Reset */}
         <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-5">
           <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#DEDFD8]">
@@ -1604,7 +1818,21 @@ export function SettingsView({
                 className="h-[38px] px-3.5 rounded-md border border-[#3D580B]/40 bg-[#EDF3E4] text-[#3D580B] text-[13px] font-semibold hover:bg-[#E3ECCF] flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5 text-[#3D580B]" />
-                Evidenca delovnega časa (ZEPDSV-A) CSV
+                Evidenca delovnega časa (ZEPDSV-A) Excel (.xlsx)
+              </button>
+              <button
+                onClick={() => onExportCSV('attendance_events')}
+                className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5 text-[#63635D]" />
+                Pregled prihodov in odhodov Excel (.xlsx)
+              </button>
+              <button
+                onClick={() => onExportCSV('accounting')}
+                className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium hover:bg-[#F7F6F3] flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5 text-[#63635D]" />
+                Delovni čas za računovodstvo Excel (.xlsx)
               </button>
             </div>
           </div>
@@ -1633,9 +1861,9 @@ export function SettingsView({
 
       {/* Operator Add/Edit Modal */}
       {isOpModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
           <div 
-            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-sm p-6 flex flex-col gap-4"
+            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto my-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
@@ -1690,6 +1918,105 @@ export function SettingsView({
                   placeholder={preset.operatorTaxPlaceholder}
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] font-mono"
                 />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="font-medium text-[#282824] block mb-1">
+                    Tip zaposlitve
+                  </label>
+                  <select
+                    value={opEmploymentType}
+                    onChange={(e) => setOpEmploymentType(e.target.value as any)}
+                    className="h-[40px] px-2 w-full rounded border border-[#DEDFD8] text-[13px] bg-white"
+                  >
+                    <option value="full_time">Polna (8 h)</option>
+                    <option value="hours_per_day">X ur dnevno</option>
+                    <option value="student">Študent</option>
+                    <option value="external">Zunanji sodelavec</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="font-medium text-[#282824] block mb-1">
+                    {opEmploymentType === 'hours_per_day' ? 'Ure dnevno *' : 'Dnevne ure (neobvezno)'}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={24}
+                    step="0.5"
+                    value={opDailyHours}
+                    onChange={(e) => setOpDailyHours(e.target.value)}
+                    placeholder={opEmploymentType === 'hours_per_day' ? 'npr. 4' : '8'}
+                    className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] tabular-nums"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2">
+                <label className="flex items-center gap-2 text-[13px] text-[#282824] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={opIrregular}
+                    onChange={(e) => setOpIrregular(e.target.checked)}
+                    className="accent-[#3D580B]"
+                  />
+                  <span>Neenakomeren delovni čas (plačan odmor sorazmerno s časom dela)</span>
+                </label>
+              </div>
+
+              <div>
+                <label className="font-medium text-[#282824] block mb-1">
+                  Kontrola delovnega časa
+                </label>
+                <select
+                  value={opWorkControl}
+                  onChange={(e) => setOpWorkControl(e.target.value as any)}
+                  className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] bg-white"
+                >
+                  <option value="none">Brez opozarjanja</option>
+                  <option value="warn">Opozori zaposlenega (dovoli naprej)</option>
+                  <option value="block">Prepove prihod/račun ob prekoračitvi</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="font-medium text-[#282824] block mb-1">
+                    Največ letno izplačanih nadur (max. 230)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={230}
+                    value={opMaxAnnualOvertime}
+                    onChange={(e) => setOpMaxAnnualOvertime(e.target.value)}
+                    className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="font-medium text-[#282824] block mb-1">
+                    Začetek vodenja (neobvezno)
+                  </label>
+                  <input
+                    type="date"
+                    value={opTrackStart}
+                    onChange={(e) => setOpTrackStart(e.target.value)}
+                    className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="flex items-start gap-2 text-[13px] text-[#282824] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={opNoTransport}
+                    onChange={(e) => setOpNoTransport(e.target.checked)}
+                    className="mt-0.5 accent-[#3D580B]"
+                  />
+                  <span>Nima plačanega prevoza na delo (npr. službeni avto tudi za zasebno uporabo)</span>
+                </label>
               </div>
 
               <div>

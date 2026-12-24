@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { AttendanceRecord, Operator, RestaurantSettings } from '../../types';
+import { AttendanceRecord, Operator, RestaurantSettings, WorkTimeEntry } from '../../types';
 import {
   Clock,
   Coffee,
@@ -18,13 +18,15 @@ import {
   X,
 } from 'lucide-react';
 import {
-  computeAttendanceTotals,
+  computeRecordTotalsForOperator,
   formatHoursFriendly,
   ATTENDANCE_STATE_LABELS,
   ATTENDANCE_STATE_COLORS,
 } from '../../lib/attendance';
 import { formatTime, formatDateTime } from '../../storage';
 import { ManagerPinDialog } from '../ManagerPinDialog';
+import { WorkTimeLedgerView } from './WorkTimeLedgerView';
+import { WorkTimeReportView } from './WorkTimeReportView';
 
 interface AttendanceLogViewProps {
   attendance: AttendanceRecord[];
@@ -38,7 +40,12 @@ interface AttendanceLogViewProps {
     managerName: string,
     reason: string
   ) => void;
-  onExportCSV?: (type: 'attendance') => void;
+  onExportCSV?: (type: 'attendance' | 'attendance_events' | 'accounting') => void;
+  workTimeEntries?: WorkTimeEntry[];
+  onAddWorkTimeEntry?: (
+    entry: Omit<WorkTimeEntry, 'id' | 'createdAt'> & { createdBy?: string }
+  ) => { ok: boolean; message?: string; record?: WorkTimeEntry } | void;
+  onDeleteWorkTimeEntry?: (entryId: string) => void;
   onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
 }
 
@@ -50,8 +57,12 @@ export function AttendanceLogView({
   onOpenKiosk,
   onUpdateAttendanceRecord,
   onExportCSV,
+  workTimeEntries,
+  onAddWorkTimeEntry,
+  onDeleteWorkTimeEntry,
   onShowToast,
 }: AttendanceLogViewProps) {
+  const [subTab, setSubTab] = useState<'log' | 'ledger' | 'report'>('log');
   const [operatorFilter, setOperatorFilter] = useState<string>('all');
   const [monthFilter, setMonthFilter] = useState<string>(() => {
     const d = new Date();
@@ -70,6 +81,9 @@ export function AttendanceLogView({
     summary: string;
     onApprove: (managerName: string) => void;
   } | null>(null);
+
+  const operatorMap = useMemo(() => new Map(operators.map((o) => [o.id, o])), [operators]);
+  const totalsFor = (rec: AttendanceRecord) => computeRecordTotalsForOperator(rec, operatorMap.get(rec.operatorId));
 
   // Filter attendance records
   const filteredRecords = useMemo(() => {
@@ -94,7 +108,7 @@ export function AttendanceLogView({
     let breakTotalMin = 0;
 
     filteredRecords.forEach((a) => {
-      const totals = computeAttendanceTotals(a.clockIn, a.clockOut, a.breakMinutes);
+      const totals = totalsFor(a);
       totalHrs += totals.totalHours;
       regularHrs += totals.regularHours;
       overtimeHrs += totals.overtimeHours;
@@ -167,6 +181,54 @@ export function AttendanceLogView({
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Sub-navigation: dnevnik, stanje ur in dopust, poročilo */}
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-[#F7F6F3] border border-[#DEDFD8] rounded-lg w-fit">
+        {([
+          { id: 'log', label: 'Dnevnik prisotnosti' },
+          { id: 'ledger', label: 'Stanje ur in dopust' },
+          { id: 'report', label: 'Poročilo o delovnem času' },
+        ] as const).map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setSubTab(tab.id)}
+            className={`h-[36px] px-3.5 rounded-md text-[13px] font-semibold transition-colors ${
+              subTab === tab.id
+                ? 'bg-white text-[#282824] shadow-sm'
+                : 'text-[#63635D] hover:text-[#282824]'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {subTab === 'ledger' && (
+        <WorkTimeLedgerView
+          operators={operators}
+          attendance={attendance}
+          entries={workTimeEntries || []}
+          activeOperator={activeOperator}
+          settings={settings}
+          onAddWorkTimeEntry={onAddWorkTimeEntry || (() => {})}
+          onDeleteWorkTimeEntry={onDeleteWorkTimeEntry || (() => {})}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {subTab === 'report' && (
+        <WorkTimeReportView
+          operators={operators}
+          attendance={attendance}
+          entries={workTimeEntries || []}
+          settings={settings}
+          onExportCSV={(type) => onExportCSV?.(type)}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {subTab === 'log' && (
+      <>
       {/* Top Banner: Real-time Presence Status */}
       <div className="p-4 rounded-xl border border-[#DEDFD8] bg-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -377,7 +439,7 @@ export function AttendanceLogView({
                 </tr>
               ) : (
                 filteredRecords.map((rec) => {
-                  const totals = computeAttendanceTotals(rec.clockIn, rec.clockOut, rec.breakMinutes);
+                  const totals = totalsFor(rec);
                   const isOngoing = rec.state !== 'completed';
                   const dateObj = new Date(rec.clockIn);
                   const dayName = dateObj.toLocaleDateString('sl-SI', { weekday: 'short' });
@@ -584,6 +646,8 @@ export function AttendanceLogView({
           onApprove={pinRequest.onApprove}
           onCancel={() => setPinRequest(null)}
         />
+      )}
+      </>
       )}
     </div>
   );

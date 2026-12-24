@@ -11,6 +11,7 @@ import {
   resetWorkspaceInCloud,
   saveConfigDoc,
   subscribeWorkspace,
+  deleteWorkspaceDoc,
   upsertWorkspaceBatch,
   upsertWorkspaceDoc,
   type WorkspaceSeedData,
@@ -34,6 +35,7 @@ import {
   DeliveryNoteDraftInput,
   DeliveryNoteLineItem,
   AttendanceRecord,
+  WorkTimeEntry,
 } from './types';
 import {
   buildSeed,
@@ -55,7 +57,21 @@ import {
   resolveOrderPaymentCode,
 } from './lib/fiscal';
 import { requestFiscalSign } from './lib/fiscalClient';
-import { computeAttendanceTotals } from './lib/attendance';
+import { downloadXlsx, type XlsxCell } from './lib/xlsx';
+import {
+  computeAttendanceTotals,
+  computeRecordTotalsForOperator,
+  evaluateWorkTimeControl,
+  getEffectiveEmployment,
+  formatHoursFriendly,
+  WORK_TIME_ENTRY_LABELS,
+  ABSENCE_KIND_LABELS,
+  getAbsenceHoursForPeriod,
+  computeHoursBalance,
+  computeLeaveBalance,
+  computeExceededBreakMinutes,
+  buildMonthlyAccountingRows,
+} from './lib/attendance';
 
 export { formatCents, recalculateOrderTotals };
 
@@ -151,6 +167,7 @@ export const STORAGE_KEYS = {
   STOCK_LOG: 'counter_pos_stock_log_si_v1',
   DELIVERY_NOTES: 'counter_pos_delivery_notes_si_v1',
   ATTENDANCE: 'counter_pos_attendance_si_v1',
+  WORK_TIME_ENTRIES: 'counter_pos_work_time_entries_si_v1',
   CURRENT_REGISTER_ORDER_ID: 'counter_pos_current_reg_order_id_si_v1',
   SEEDED_AT: 'counter_pos_seeded_at_si_v1',
   CATALOG_VERSION: 'counter_pos_catalog_version_si_v1',
@@ -225,6 +242,7 @@ function writeSeedToStorage(seed: ReturnType<typeof buildSeed>) {
   writeKey(STORAGE_KEYS.DISCOUNT_RULES, JSON.stringify(seed.discountRules));
   writeKey(STORAGE_KEYS.STOCK_LOG, JSON.stringify(seed.stockLog));
   writeKey(STORAGE_KEYS.DELIVERY_NOTES, JSON.stringify(seed.deliveryNotes));
+  writeKey(STORAGE_KEYS.WORK_TIME_ENTRIES, JSON.stringify([]));
   writeKey(STORAGE_KEYS.CURRENT_REGISTER_ORDER_ID, seed.currentRegisterOrderId);
   writeKey(STORAGE_KEYS.SEEDED_AT, new Date().toISOString());
   writeKey(STORAGE_KEYS.CATALOG_VERSION, CURRENT_CATALOG_VERSION);
@@ -282,8 +300,8 @@ function mergeCatalogDefaultsIntoLocalStorage(): void {
 function ensureSeeded(): ReturnType<typeof buildSeed> | null {
   if (!localStorage.getItem(STORAGE_KEYS.SEEDED_AT)) {
     const seed = buildSeed(new Date());
-    writeSeedToStorage(seed);
     removeV1Keys();
+    writeSeedToStorage(seed);
     return seed;
   }
   if (localStorage.getItem(STORAGE_KEYS.CATALOG_VERSION) !== CURRENT_CATALOG_VERSION) {
@@ -428,26 +446,37 @@ export function exportShiftsCSV(shifts: Shift[]): void {
   downloadCSV(`pos_blagajna_izmene_${new Date().toISOString().split('T')[0]}.csv`, csv);
 }
 
-export function exportAttendanceCSV(attendance: AttendanceRecord[]): void {
+export function exportAttendanceCSV(
+  attendance: AttendanceRecord[],
+  operators: Operator[] = [],
+  entries: WorkTimeEntry[] = []
+): void {
+  const opMap = new Map(operators.map((o) => [o.id, o]));
   const headers = [
     'ID zapisa',
     'Zaposleni',
+    'Tip zaposlitve',
     'Datum',
     'Prihod na delo',
     'Odhod z dela',
     'Odmor / Malica (min)',
+    'Pripadajoči plačan odmor (min)',
+    'Prekoračen odmor (min)',
     'Službeni izhod (min)',
-    'Redne ure (do 8h)',
+    'Redne ure',
     'Nadure',
     'Nočne ure (22:00-06:00)',
     'Nedeljske ure',
+    'Praznične ure',
     'Skupaj opravljene ure',
     'Status prisotnosti',
     'Popravil vodja',
     'Razlog popravka / Opomba',
   ];
   const rows = attendance.map((a) => {
-    const totals = computeAttendanceTotals(a.clockIn, a.clockOut, a.breakMinutes);
+    const op = opMap.get(a.operatorId);
+    const eff = getEffectiveEmployment(op);
+    const totals = computeRecordTotalsForOperator(a, op);
     const dateStr = a.clockIn.split('T')[0];
     const statusLabel =
       a.state === 'present'
@@ -460,15 +489,19 @@ export function exportAttendanceCSV(attendance: AttendanceRecord[]): void {
     return [
       a.id,
       a.operatorName,
+      eff.employmentType,
       dateStr,
       a.clockIn,
       a.clockOut || '',
       a.breakMinutes,
+      totals.paidBreakMinutes,
+      computeExceededBreakMinutes(a.breakMinutes || 0, totals.paidBreakMinutes),
       a.businessTripMinutes || 0,
       totals.regularHours.toFixed(2),
       totals.overtimeHours.toFixed(2),
       totals.nightHours.toFixed(2),
       totals.sundayHours.toFixed(2),
+      totals.holidayHours.toFixed(2),
       totals.totalHours.toFixed(2),
       statusLabel,
       a.correctedBy || '',
@@ -478,7 +511,252 @@ export function exportAttendanceCSV(attendance: AttendanceRecord[]): void {
   const csv = [headers, ...rows]
     .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
     .join('\n');
-  downloadCSV(`evidenca_delovnega_casa_zepdsv_${new Date().toISOString().split('T')[0]}.csv`, csv);
+  void csv;
+  downloadXlsx(
+    `evidenca_delovnega_casa_zepdsv_${new Date().toISOString().split('T')[0]}.xlsx`,
+    [
+      {
+        name: 'Evidenca dela',
+        rows: [headers, ...rows] as XlsxCell[][],
+      },
+    ]
+  );
+
+  void entries;
+}
+
+/** Pregled prihodov in odhodov (uvoz v Excel), po zgledu Advantik 2.2 */
+export function exportAttendanceEventsCSV(
+  attendance: AttendanceRecord[],
+  operators: Operator[] = []
+): void {
+  const opMap = new Map(operators.map((o) => [o.id, o]));
+  const headers = [
+    'Zaposleni',
+    'Datum',
+    'Prihod',
+    'Odhod',
+    'Odmor od',
+    'Odmor do',
+    'Odmor (min)',
+    'Službeni izhod od',
+    'Službeni izhod do',
+    'Službeni izhod (min)',
+    'Opomba',
+  ];
+  const fmt = (iso?: string | null) => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '';
+    return `${d.toLocaleDateString('sl-SI')} ${d.toLocaleTimeString('sl-SI', {
+      hour: '2-digit',
+      minute: '2-digit',
+    })}`;
+  };
+  const rows = attendance
+    .slice()
+    .sort((a, b) => new Date(a.clockIn).getTime() - new Date(b.clockIn).getTime())
+    .map((a) => {
+      const op = opMap.get(a.operatorId);
+      const totals = computeRecordTotalsForOperator(a, op);
+      return [
+        a.operatorName,
+        a.clockIn.split('T')[0],
+        fmt(a.clockIn),
+        fmt(a.clockOut),
+        fmt(a.breakStart),
+        fmt(a.breakEnd),
+        a.breakMinutes,
+        fmt(a.businessTripStart),
+        fmt(a.businessTripEnd),
+        a.businessTripMinutes || 0,
+        `${a.clockOut ? totals.totalHours.toFixed(2) + ' h' : 'v teku'}${
+          a.correctionReason ? ' · ' + a.correctionReason : a.note ? ' · ' + a.note : ''
+        }`,
+      ];
+    });
+  const csv = [headers, ...rows]
+    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .join('\n');
+  void csv;
+  downloadXlsx(
+    `pregled_prihodov_in_odhodov_${new Date().toISOString().split('T')[0]}.xlsx`,
+    [
+      {
+        name: 'Prihodi in odhodi',
+        rows: [headers, ...rows] as XlsxCell[][],
+      },
+    ]
+  );
+}
+
+/** Delovni čas za računovodstvo (uvoz v Excel), po zgledu Advantik 2.3 */
+export function exportAccountingCSV(
+  attendance: AttendanceRecord[],
+  operators: Operator[],
+  entries: WorkTimeEntry[],
+  year: number,
+  month: number // 1-12
+): void {
+  const opMap = new Map(operators.map((o) => [o.id, o]));
+  const startMs = new Date(year, month - 1, 1).getTime();
+  const endMs = new Date(year, month, 1).getTime();
+  const nowIso = new Date().toISOString();
+  const headers = [
+    'Zaposleni',
+    'Tip zaposlitve',
+    'Dnevni normativ (h)',
+    'Datum',
+    'Prihod',
+    'Odhod',
+    'Odmor (min)',
+    'Redne ure',
+    'Nadure',
+    'Nočne ure',
+    'Nedeljske ure',
+    'Praznične ure',
+    'Skupaj ur',
+  ];
+  const rows: Array<Array<string | number>> = [];
+  for (const rec of attendance) {
+    const startMsRec = new Date(rec.clockIn).getTime();
+    if (!Number.isFinite(startMsRec) || startMsRec < startMs || startMsRec >= endMs) continue;
+    const op = opMap.get(rec.operatorId);
+    const eff = getEffectiveEmployment(op);
+    const totals = computeRecordTotalsForOperator(rec, op);
+    const fmtT = (iso?: string | null) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime())
+        ? ''
+        : d.toLocaleTimeString('sl-SI', { hour: '2-digit', minute: '2-digit' });
+    };
+    rows.push([
+      rec.operatorName,
+      eff.employmentType,
+      eff.normHours,
+      rec.clockIn.split('T')[0],
+      fmtT(rec.clockIn),
+      fmtT(rec.clockOut),
+      rec.breakMinutes,
+      totals.regularHours.toFixed(2),
+      totals.overtimeHours.toFixed(2),
+      totals.nightHours.toFixed(2),
+      totals.sundayHours.toFixed(2),
+      totals.holidayHours.toFixed(2),
+      totals.totalHours.toFixed(2),
+    ]);
+  }
+  for (const entry of entries) {
+    const t = new Date(`${entry.date}T12:00:00`).getTime();
+    if (!Number.isFinite(t) || t < startMs || t >= endMs) continue;
+    const minutes = Math.abs(Number(entry.minutes) || 0);
+    const op = operators.find((o) => o.id === entry.operatorId);
+    const eff = getEffectiveEmployment(op);
+    const label =
+      entry.type === 'absence'
+        ? `${WORK_TIME_ENTRY_LABELS.absence} – ${ABSENCE_KIND_LABELS[entry.absenceKind || 'other']}`
+        : WORK_TIME_ENTRY_LABELS[entry.type];
+    const hours = (minutes / 60).toFixed(2);
+    const signed = entry.type === 'hours_correction' && entry.minutes < 0 ? `-${hours}` : hours;
+    rows.push([
+      entry.operatorName,
+      eff.employmentType,
+      eff.normHours,
+      entry.date,
+      label,
+      entry.note || '',
+      '',
+      entry.type === 'hours_set' || entry.type === 'vacation_grant' || entry.type === 'absence' || entry.type === 'vacation_use'
+        ? signed
+        : '',
+      entry.type === 'hours_correction' || entry.type === 'overtime_payout' || entry.type === 'vacation_offset' ? signed : '',
+      '',
+      '',
+      '',
+      '',
+    ]);
+  }
+  // Zbirnik stanja ur in dopusta po zaposlenem
+  rows.push([]);
+  rows.push(['Zaposleni', 'Tip zaposlitve', 'Dnevni normativ (h)', 'Začetek vodenja', 'Nima plačanega prevoza', 'Stanje ur (h)', 'Opravljene ure', 'Pričakovane ure', 'Dopust dodeljen (h)', 'Dopust izkoriščen (h)', 'Preostali dopust (h)', 'Preostali dopust (dni)']);
+  for (const op of operators) {
+    const eff = getEffectiveEmployment(op);
+    const balance = computeHoursBalance({ operator: op, attendance, entries, year, nowIso });
+    const leave = computeLeaveBalance({ operator: op, entries, year });
+    rows.push([
+      op.name,
+      eff.employmentType,
+      eff.normHours,
+      op.workTimeTrackStartDate || '',
+      op.noPaidTransport ? 'Da' : 'Ne',
+      balance.balanceHours.toFixed(2),
+      balance.workedHours.toFixed(2),
+      balance.expectedHours.toFixed(2),
+      (leave.grantedMinutes / 60).toFixed(2),
+      (leave.usedMinutes / 60).toFixed(2),
+      (leave.remainingMinutes / 60).toFixed(2),
+      leave.remainingDays.toFixed(2),
+    ]);
+  }
+  // Povzetek za računovodstvo po zgledu Advantik 2.3
+  rows.push([]);
+  rows.push([
+    '#',
+    'Uporabnik',
+    'Delovna obveznost (h)',
+    'Opravljene ure (h)',
+    'Dopust (dni)',
+    'Bolniška (dni)',
+    'Nega otroka (dni)',
+    'Prevoz (dni)',
+    'Prehrana (dni)',
+    'Izplačilo nadur (h)',
+    'Nočno delo (h)',
+    'Delo nedelje, prazniki (h)',
+    'Odmor (min)',
+    'Prekoračen odmor (min)',
+  ]);
+  const accountingRows = buildMonthlyAccountingRows({ operators, attendance, entries, year, month });
+  accountingRows.forEach((row, idx) => {
+    rows.push([
+      idx + 1,
+      row.operatorName,
+      row.expectedHours,
+      row.workedHours,
+      row.vacationDays,
+      row.sickDays,
+      row.childCareDays,
+      row.transportDays,
+      row.mealDays,
+      row.overtimePaidHours,
+      row.nightHours,
+      row.sundayHolidayHours,
+      row.breakMinutes,
+      row.exceededBreakMinutes,
+    ]);
+  });
+  const detailRows: XlsxCell[][] = [];
+  const balanceRows: XlsxCell[][] = [];
+  const summaryRows: XlsxCell[][] = [];
+  let section = 0;
+  for (const r of rows) {
+    if (r.length === 0) {
+      section += 1;
+      continue;
+    }
+    const target = section === 0 ? detailRows : section === 1 ? balanceRows : summaryRows;
+    target.push(r as XlsxCell[]);
+  }
+  downloadXlsx(
+    `delovni_cas_za_racunovodstvo_${year}-${String(month).padStart(2, '0')}.xlsx`,
+    [
+      { name: 'Delovni cas (detalj)', rows: detailRows },
+      { name: 'Za racunovodstvo', rows: summaryRows },
+      { name: 'Stanje ur in dopust', rows: balanceRows },
+    ]
+  );
+  void formatHoursFriendly;
 }
 
 export function exportMenuCSV(menuItems: MenuItem[], categories: Category[]): void {
@@ -754,147 +1032,319 @@ export function useStorage() {
     ]);
   });
 
-  const clockIn = useCallback((operatorId: string, operatorName: string) => {
-    const now = new Date().toISOString();
-    const record: AttendanceRecord = {
-      id: `att-${Date.now()}`,
-      operatorId,
-      operatorName,
-      clockIn: now,
-      clockOut: null,
-      breakMinutes: 0,
-      state: 'present',
-      regularHours: 0,
-      overtimeHours: 0,
-      nightHours: 0,
-      sundayHours: 0,
-      holidayHours: 0,
-    };
-    setAttendanceState((prev) => {
-      // If already active, don't duplicate
-      const alreadyActive = prev.some((a) => a.operatorId === operatorId && a.state !== 'completed');
-      if (alreadyActive) return prev;
-      const next = [record, ...prev];
-      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+  const [workTimeEntries, setWorkTimeEntriesState] = useState<WorkTimeEntry[]>(() =>
+    readJson(STORAGE_KEYS.WORK_TIME_ENTRIES, [])
+  );
 
-  const startBreak = useCallback((operatorId: string) => {
-    const now = new Date().toISOString();
-    setAttendanceState((prev) => {
-      const next = prev.map((a) => {
-        if (a.operatorId !== operatorId || a.state !== 'present') return a;
-        return { ...a, state: 'on_break' as const, breakStart: now };
+  const addWorkTimeEntry = useCallback(
+    (
+      entry: Omit<WorkTimeEntry, 'id' | 'createdAt'> & { createdBy?: string }
+    ): { ok: boolean; message?: string; record?: WorkTimeEntry } => {
+      const op = operators.find((o) => o.id === entry.operatorId);
+      const eff = getEffectiveEmployment(op);
+      if (entry.type === 'overtime_payout') {
+        const year = Number(entry.date.slice(0, 4)) || new Date().getFullYear();
+        const alreadyPaid = workTimeEntries
+          .filter(
+            (e) =>
+              e.operatorId === entry.operatorId &&
+              e.type === 'overtime_payout' &&
+              Number(e.date.slice(0, 4)) === year
+          )
+          .reduce((sum, e) => sum + Math.abs(Number(e.minutes) || 0), 0);
+        const adding = Math.abs(Number(entry.minutes) || 0);
+        const limitMinutes = eff.maxAnnualOvertimeHours * 60;
+        if (alreadyPaid + adding > limitMinutes) {
+          return {
+            ok: false,
+            message: `Presežena letna omejitev izplačanih nadur (${eff.maxAnnualOvertimeHours} h). Leta ${year} je že izplačano ${(
+              alreadyPaid / 60
+            ).toFixed(2)} h, izplačilo pa bi znašalo ${((alreadyPaid + adding) / 60).toFixed(2)} h.`,
+          };
+        }
+      }
+      const record: WorkTimeEntry = {
+        ...entry,
+        id: `wt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        createdAt: new Date().toISOString(),
+      };
+      const next = [record, ...workTimeEntries];
+      writeKey(STORAGE_KEYS.WORK_TIME_ENTRIES, JSON.stringify(next));
+      setWorkTimeEntriesState(next);
+      if (cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'workTimeEntries', record).catch(() => undefined);
+      }
+      return { ok: true, record };
+    },
+    [operators, workTimeEntries]
+  );
+
+  const deleteWorkTimeEntry = useCallback(
+    (entryId: string) => {
+      const next = workTimeEntries.filter((e) => e.id !== entryId);
+      writeKey(STORAGE_KEYS.WORK_TIME_ENTRIES, JSON.stringify(next));
+      setWorkTimeEntriesState(next);
+      if (cloudUidRef.current) {
+        void deleteWorkspaceDoc(cloudUidRef.current, 'workTimeEntries', entryId).catch(() => undefined);
+      }
+    },
+    [workTimeEntries]
+  );
+
+  const clockIn = useCallback(
+    (operatorId: string, operatorName: string): { ok: boolean; message?: string; warning?: string } => {
+      const now = new Date().toISOString();
+      const operator = operators.find((o) => o.id === operatorId);
+      const alreadyActive = attendance.some(
+        (a) => a.operatorId === operatorId && a.state !== 'completed'
+      );
+      if (alreadyActive) {
+        return { ok: false, message: `${operatorName} je že prijavljen na delo.` };
+      }
+      let warning: string | undefined;
+      if (operator) {
+        const evaluation = evaluateWorkTimeControl(operator, attendance, now, settings);
+        if (evaluation.blocked) {
+          return {
+            ok: false,
+            message: evaluation.violations.map((v) => v.message).join(' '),
+          };
+        }
+        if (evaluation.warning) {
+          warning = evaluation.violations.map((v) => v.message).join(' ');
+        }
+      }
+      const record: AttendanceRecord = {
+        id: `att-${Date.now()}`,
+        operatorId,
+        operatorName,
+        clockIn: now,
+        clockOut: null,
+        breakMinutes: 0,
+        state: 'present',
+        regularHours: 0,
+        overtimeHours: 0,
+        nightHours: 0,
+        sundayHours: 0,
+        holidayHours: 0,
+      };
+      const next = [record, ...attendance];
+      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
+      setAttendanceState(next);
+      if (cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'attendance', record).catch(() => undefined);
+      }
+      return { ok: true, warning };
+    },
+    [operators, attendance, settings]
+  );
+
+  const startBreak = useCallback(
+    (operatorId: string) => {
+      const now = new Date().toISOString();
+      const target = attendance.find(
+        (a) => a.operatorId === operatorId && a.state === 'present'
+      );
+      if (!target) return;
+      const updated: AttendanceRecord = { ...target, state: 'on_break', breakStart: now };
+      const next = attendance.map((a) => (a.id === target.id ? updated : a));
+      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
+      setAttendanceState(next);
+      if (cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'attendance', updated).catch(() => undefined);
+      }
+    },
+    [attendance]
+  );
+
+  const endBreak = useCallback(
+    (operatorId: string) => {
+      const now = new Date().toISOString();
+      const target = attendance.find(
+        (a) => a.operatorId === operatorId && a.state === 'on_break'
+      );
+      if (!target) return;
+      const startMs = target.breakStart
+        ? new Date(target.breakStart).getTime()
+        : Date.now() - 30 * 60 * 1000;
+      const elapsedMin = Math.max(1, Math.round((new Date(now).getTime() - startMs) / 60000));
+      const updated: AttendanceRecord = {
+        ...target,
+        state: 'present',
+        breakEnd: now,
+        breakMinutes: (target.breakMinutes || 0) + elapsedMin,
+      };
+      const next = attendance.map((a) => (a.id === target.id ? updated : a));
+      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
+      setAttendanceState(next);
+      if (cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'attendance', updated).catch(() => undefined);
+      }
+    },
+    [attendance]
+  );
+
+  const startBusinessTrip = useCallback(
+    (operatorId: string) => {
+      const now = new Date().toISOString();
+      const target = attendance.find(
+        (a) => a.operatorId === operatorId && a.state === 'present'
+      );
+      if (!target) return;
+      const updated: AttendanceRecord = {
+        ...target,
+        state: 'on_business_trip',
+        businessTripStart: now,
+      };
+      const next = attendance.map((a) => (a.id === target.id ? updated : a));
+      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
+      setAttendanceState(next);
+      if (cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'attendance', updated).catch(() => undefined);
+      }
+    },
+    [attendance]
+  );
+
+  const endBusinessTrip = useCallback(
+    (operatorId: string) => {
+      const now = new Date().toISOString();
+      const target = attendance.find(
+        (a) => a.operatorId === operatorId && a.state === 'on_business_trip'
+      );
+      if (!target) return;
+      const startMs = target.businessTripStart
+        ? new Date(target.businessTripStart).getTime()
+        : Date.now() - 15 * 60 * 1000;
+      const elapsedMin = Math.max(1, Math.round((new Date(now).getTime() - startMs) / 60000));
+      const updated: AttendanceRecord = {
+        ...target,
+        state: 'present',
+        businessTripEnd: now,
+        businessTripMinutes: (target.businessTripMinutes || 0) + elapsedMin,
+      };
+      const next = attendance.map((a) => (a.id === target.id ? updated : a));
+      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
+      setAttendanceState(next);
+      if (cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'attendance', updated).catch(() => undefined);
+      }
+    },
+    [attendance]
+  );
+
+  const clockOut = useCallback(
+    (
+      operatorId: string,
+      customBreakMinutes?: number,
+      breakSource?: 'manual' | 'ask_on_exit'
+    ): { ok: boolean; message?: string; breakMinutes?: number } => {
+      const now = new Date().toISOString();
+      const operator = operators.find((o) => o.id === operatorId);
+      const active = attendance.find(
+        (a) => a.operatorId === operatorId && a.state !== 'completed'
+      );
+      if (!active) {
+        return { ok: false, message: 'Ni aktivne prijave za odhod.' };
+      }
+      const endMs = new Date(now).getTime();
+      let openBreakMin = 0;
+      if (active.state === 'on_break' && active.breakStart) {
+        const startMs = new Date(active.breakStart).getTime();
+        if (Number.isFinite(startMs)) {
+          openBreakMin = Math.max(1, Math.round((endMs - startMs) / 60000));
+        }
+      }
+      const baseBreakMin = (active.breakMinutes || 0) + openBreakMin;
+      const breakMin =
+        customBreakMinutes !== undefined
+          ? Math.max(0, Math.round(customBreakMinutes))
+          : baseBreakMin;
+      const eff = getEffectiveEmployment(operator);
+      const totals = computeAttendanceTotals(active.clockIn, now, breakMin, {
+        dailyNormHours: eff.normHours,
+        irregularWorkTime: eff.irregularWorkTime,
+        employmentType: eff.employmentType,
       });
-      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-
-  const endBreak = useCallback((operatorId: string) => {
-    const now = new Date().toISOString();
-    setAttendanceState((prev) => {
-      const next = prev.map((a) => {
-        if (a.operatorId !== operatorId || a.state !== 'on_break') return a;
-        const startMs = a.breakStart ? new Date(a.breakStart).getTime() : Date.now() - 30 * 60 * 1000;
-        const elapsedMin = Math.max(1, Math.round((new Date(now).getTime() - startMs) / 60000));
-        return {
-          ...a,
-          state: 'present' as const,
-          breakEnd: now,
-          breakMinutes: (a.breakMinutes || 0) + elapsedMin,
-        };
-      });
-      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-
-  const startBusinessTrip = useCallback((operatorId: string) => {
-    const now = new Date().toISOString();
-    setAttendanceState((prev) => {
-      const next = prev.map((a) => {
-        if (a.operatorId !== operatorId || a.state !== 'present') return a;
-        return { ...a, state: 'on_business_trip' as const, businessTripStart: now };
-      });
-      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-
-  const endBusinessTrip = useCallback((operatorId: string) => {
-    const now = new Date().toISOString();
-    setAttendanceState((prev) => {
-      const next = prev.map((a) => {
-        if (a.operatorId !== operatorId || a.state !== 'on_business_trip') return a;
-        const startMs = a.businessTripStart ? new Date(a.businessTripStart).getTime() : Date.now() - 15 * 60 * 1000;
-        const elapsedMin = Math.max(1, Math.round((new Date(now).getTime() - startMs) / 60000));
-        return {
-          ...a,
-          state: 'present' as const,
-          businessTripEnd: now,
-          businessTripMinutes: (a.businessTripMinutes || 0) + elapsedMin,
-        };
-      });
-      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
-      return next;
-    });
-  }, []);
-
-  const clockOut = useCallback((operatorId: string, customBreakMinutes?: number) => {
-    const now = new Date().toISOString();
-    setAttendanceState((prev) => {
-      const next = prev.map((a) => {
+      let businessTripMinutes = active.businessTripMinutes || 0;
+      if (active.state === 'on_business_trip' && active.businessTripStart) {
+        const tripStart = new Date(active.businessTripStart).getTime();
+        if (Number.isFinite(tripStart)) {
+          businessTripMinutes += Math.max(1, Math.round((endMs - tripStart) / 60000));
+        }
+      }
+      const next = attendance.map((a) => {
         if (a.operatorId !== operatorId || a.state === 'completed') return a;
-        const breakMin = customBreakMinutes !== undefined ? customBreakMinutes : a.breakMinutes;
-        const totals = computeAttendanceTotals(a.clockIn, now, breakMin);
         return {
           ...a,
           clockOut: now,
           state: 'completed' as const,
           breakMinutes: breakMin,
+          breakEnd: a.state === 'on_break' ? now : a.breakEnd,
+          businessTripEnd: a.state === 'on_business_trip' ? now : a.businessTripEnd,
+          businessTripMinutes,
+          breakSource: breakSource || a.breakSource,
           regularHours: totals.regularHours,
           overtimeHours: totals.overtimeHours,
           nightHours: totals.nightHours,
           sundayHours: totals.sundayHours,
+          holidayHours: totals.holidayHours,
         };
       });
       writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
-      return next;
-    });
-  }, []);
+      setAttendanceState(next);
+      const updated = next.find(
+        (a) => a.operatorId === operatorId && a.clockOut === now
+      );
+      if (updated && cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'attendance', updated).catch(() => undefined);
+      }
+      return { ok: true, breakMinutes: breakMin };
+    },
+    [operators, attendance]
+  );
 
   const updateAttendanceRecord = useCallback(
     (recordId: string, updates: Partial<AttendanceRecord>, managerName: string, reason: string) => {
-      setAttendanceState((prev) => {
-        const next = prev.map((a) => {
-          if (a.id !== recordId) return a;
-          const clockIn = updates.clockIn || a.clockIn;
-          const clockOut = updates.clockOut !== undefined ? updates.clockOut : a.clockOut;
-          const breakMinutes =
-            updates.breakMinutes !== undefined ? updates.breakMinutes : a.breakMinutes;
-          const totals = computeAttendanceTotals(clockIn, clockOut, breakMinutes);
-          return {
-            ...a,
-            ...updates,
-            clockIn,
-            clockOut,
-            breakMinutes,
-            regularHours: totals.regularHours,
-            overtimeHours: totals.overtimeHours,
-            nightHours: totals.nightHours,
-            sundayHours: totals.sundayHours,
-            correctedBy: managerName,
-            correctionReason: reason,
-            updatedAt: new Date().toISOString(),
-          };
+      let changed: AttendanceRecord | null = null;
+      const next = attendance.map((a) => {
+        if (a.id !== recordId) return a;
+        const clockIn = updates.clockIn || a.clockIn;
+        const clockOut = updates.clockOut !== undefined ? updates.clockOut : a.clockOut;
+        const breakMinutes =
+          updates.breakMinutes !== undefined ? updates.breakMinutes : a.breakMinutes;
+        const op = operators.find((o) => o.id === a.operatorId);
+        const eff = getEffectiveEmployment(op);
+        const totals = computeAttendanceTotals(clockIn, clockOut, breakMinutes, {
+          dailyNormHours: eff.normHours,
+          irregularWorkTime: eff.irregularWorkTime,
+          employmentType: eff.employmentType,
         });
-        writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
-        return next;
+        const updated: AttendanceRecord = {
+          ...a,
+          ...updates,
+          clockIn,
+          clockOut,
+          breakMinutes,
+          regularHours: totals.regularHours,
+          overtimeHours: totals.overtimeHours,
+          nightHours: totals.nightHours,
+          sundayHours: totals.sundayHours,
+          holidayHours: totals.holidayHours,
+          correctedBy: managerName,
+          correctionReason: reason,
+          updatedAt: new Date().toISOString(),
+        };
+        changed = updated;
+        return updated;
       });
+      writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(next));
+      setAttendanceState(next);
+      if (changed && cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'attendance', changed).catch(() => undefined);
+      }
     },
-    []
+    [operators, attendance]
   );
   const [currentRegisterOrderId, setCurrentRegisterOrderIdState] = useState<string>(() =>
     localStorage.getItem(STORAGE_KEYS.CURRENT_REGISTER_ORDER_ID) || ''
@@ -922,6 +1372,8 @@ export function useStorage() {
     discountRules,
     stockLog,
     deliveryNotes,
+    attendance,
+    workTimeEntries,
   };
 
   const refreshStorageBytes = useCallback(() => {
@@ -1024,6 +1476,14 @@ export function useStorage() {
               setDeliveryNotesState(notes);
               writeKey(STORAGE_KEYS.DELIVERY_NOTES, JSON.stringify(notes));
             },
+            onAttendance: (records) => {
+              setAttendanceState(records);
+              writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify(records));
+            },
+            onWorkTimeEntries: (entries) => {
+              setWorkTimeEntriesState(entries);
+              writeKey(STORAGE_KEYS.WORK_TIME_ENTRIES, JSON.stringify(entries));
+            },
           },
           () => setCloudStatus('error')
         );
@@ -1110,6 +1570,9 @@ export function useStorage() {
           break;
         case STORAGE_KEYS.DELIVERY_NOTES:
           setDeliveryNotesState((prev) => readJson(STORAGE_KEYS.DELIVERY_NOTES, prev));
+          break;
+        case STORAGE_KEYS.WORK_TIME_ENTRIES:
+          setWorkTimeEntriesState((prev) => readJson(STORAGE_KEYS.WORK_TIME_ENTRIES, prev));
           break;
         case STORAGE_KEYS.CURRENT_REGISTER_ORDER_ID:
           setCurrentRegisterOrderIdState(localStorage.getItem(STORAGE_KEYS.CURRENT_REGISTER_ORDER_ID) || '');
@@ -2283,7 +2746,18 @@ export function useStorage() {
   );
 
   const exportCSVFn = useCallback(
-    (type: 'orders' | 'history' | 'payments' | 'shifts' | 'menu' | 'customers' | 'attendance') => {
+    (
+      type:
+        | 'orders'
+        | 'history'
+        | 'payments'
+        | 'shifts'
+        | 'menu'
+        | 'customers'
+        | 'attendance'
+        | 'attendance_events'
+        | 'accounting'
+    ) => {
       if (type === 'orders') exportOrdersCSV(orders);
       else if (type === 'history')
         exportOrdersCSV(
@@ -2294,9 +2768,14 @@ export function useStorage() {
       else if (type === 'shifts') exportShiftsCSV(shifts);
       else if (type === 'menu') exportMenuCSV(menuItems, categories);
       else if (type === 'customers') exportCustomersCSV(customers);
-      else if (type === 'attendance') exportAttendanceCSV(attendance);
+      else if (type === 'attendance') exportAttendanceCSV(attendance, operators, workTimeEntries);
+      else if (type === 'attendance_events') exportAttendanceEventsCSV(attendance, operators);
+      else if (type === 'accounting') {
+        const now = new Date();
+        exportAccountingCSV(attendance, operators, workTimeEntries, now.getFullYear(), now.getMonth() + 1);
+      }
     },
-    [orders, orderHistory, shifts, menuItems, categories, customers, attendance]
+    [orders, orderHistory, shifts, menuItems, categories, customers, attendance, operators, workTimeEntries]
   );
 
   const importCatalogDefaultsFn = useCallback(() => {
@@ -2373,6 +2852,10 @@ export function useStorage() {
     setDiscountRulesState(seed.discountRules);
     setStockLogState(seed.stockLog);
     setDeliveryNotesState(seed.deliveryNotes);
+    setAttendanceState([]);
+    writeKey(STORAGE_KEYS.ATTENDANCE, JSON.stringify([]));
+    setWorkTimeEntriesState([]);
+    writeKey(STORAGE_KEYS.WORK_TIME_ENTRIES, JSON.stringify([]));
     setCurrentRegisterOrderIdState(seed.currentRegisterOrderId);
     if (cloudUidRef.current) {
       setCloudStatus('syncing');
@@ -2436,6 +2919,9 @@ export function useStorage() {
     startBusinessTrip,
     endBusinessTrip,
     updateAttendanceRecord,
+    workTimeEntries,
+    addWorkTimeEntry,
+    deleteWorkTimeEntry,
     saveCustomer: saveCustomerFn,
     saveReservation: saveReservationFn,
     saveWaitlistEntry: saveWaitlistEntryFn,

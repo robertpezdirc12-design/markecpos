@@ -15,6 +15,8 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type {
+  AttendanceRecord,
+  WorkTimeEntry,
   Category,
   Customer,
   DeliveryNote,
@@ -47,6 +49,8 @@ export interface WorkspaceSeedData {
   discountRules: DiscountRule[];
   stockLog: StockLogEntry[];
   deliveryNotes?: DeliveryNote[];
+  attendance?: AttendanceRecord[];
+  workTimeEntries?: WorkTimeEntry[];
 }
 
 export interface WorkspaceCallbacks {
@@ -65,6 +69,8 @@ export interface WorkspaceCallbacks {
   onWaitlist: (waitlist: WaitlistEntry[]) => void;
   onStockLog: (log: StockLogEntry[]) => void;
   onDeliveryNotes?: (notes: DeliveryNote[]) => void;
+  onAttendance?: (records: AttendanceRecord[]) => void;
+  onWorkTimeEntries?: (entries: WorkTimeEntry[]) => void;
 }
 
 export type ConfigKind =
@@ -84,7 +90,9 @@ export type SubCollectionName =
   | 'reservations'
   | 'waitlist'
   | 'stockLog'
-  | 'deliveryNotes';
+  | 'deliveryNotes'
+  | 'attendance'
+  | 'workTimeEntries';
 
 export function sanitizeDocId(raw: string): string {
   const cleaned = String(raw || '')
@@ -238,6 +246,12 @@ export async function seedWorkspaceData(
     if (Array.isArray(data.deliveryNotes) && data.deliveryNotes.length > 0) {
       pushCollection('deliveryNotes', data.deliveryNotes, 200);
     }
+    if (Array.isArray(data.attendance) && data.attendance.length > 0) {
+      pushCollection('attendance', data.attendance, 1500);
+    }
+    if (Array.isArray(data.workTimeEntries) && data.workTimeEntries.length > 0) {
+      pushCollection('workTimeEntries', data.workTimeEntries, 1500);
+    }
 
     const CHUNK = 350;
     for (let i = 0; i < ops.length; i += CHUNK) {
@@ -377,6 +391,8 @@ export async function resetWorkspaceInCloud(
     'waitlist',
     'stockLog',
     'deliveryNotes',
+    'attendance',
+    'workTimeEntries',
   ];
   try {
     for (const colName of colNames) {
@@ -489,6 +505,26 @@ export function subscribeWorkspace(
       cb(
         [...rows].sort(
           (a, b) => new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime()
+        )
+      );
+    });
+  }
+  if (callbacks.onAttendance) {
+    const cb = callbacks.onAttendance;
+    attachLive<AttendanceRecord>('attendance', 1500, (rows) => {
+      cb(
+        [...rows].sort(
+          (a, b) => new Date(b.clockIn).getTime() - new Date(a.clockIn).getTime()
+        )
+      );
+    });
+  }
+  if (callbacks.onWorkTimeEntries) {
+    const cb = callbacks.onWorkTimeEntries;
+    attachLive<WorkTimeEntry>('workTimeEntries', 1500, (rows) => {
+      cb(
+        [...rows].sort(
+          (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
         )
       );
     });

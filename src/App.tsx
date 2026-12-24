@@ -11,6 +11,7 @@ import {
 } from './types';
 import { recalculateOrderTotals, registerQuotaErrorHandler, useStorage } from './storage';
 import { buildTickets } from './lib/kds';
+import { evaluateWorkTimeControl } from './lib/attendance';
 import { activeScheduledRules } from './lib/discounts';
 import { canSend, computeSendStockChanges, roundStockQty, stockStatus } from './lib/stock';
 import { useNow } from './hooks/useNow';
@@ -94,6 +95,9 @@ export function App() {
     stockLog,
     deliveryNotes,
     attendance,
+    workTimeEntries,
+    addWorkTimeEntry,
+    deleteWorkTimeEntry,
     currentShift,
     currentRegisterOrderId,
     storageBytesUsed,
@@ -241,7 +245,19 @@ export function App() {
     setCurrentRegisterOrderId(newDraft.id);
   };
 
+  const salesBlockedByClockIn = Boolean(settings.requireClockInForSales) && !activeAttendanceRecord;
+
+  const ensureSalesAllowed = (): boolean => {
+    if (!salesBlockedByClockIn) return true;
+    showToast(
+      'Za prodajo v blagajni morate najprej registrirati prihod na delo.',
+      'error'
+    );
+    return false;
+  };
+
   const handleSendOrder = (order: Order, newlySentLines: OrderLine[]): boolean => {
+    if (!ensureSalesAllowed()) return false;
     const check = canSend(
       newlySentLines.map((l) => ({ ...l, sent: false })),
       menuItems
@@ -398,7 +414,22 @@ export function App() {
   };
 
   const handleCloseOrder = (order: Order) => {
+    if (!ensureSalesAllowed()) return;
     const nowIso = new Date().toISOString();
+    const workTimeEval = evaluateWorkTimeControl(activeOperator, attendance, nowIso, settings);
+    if (workTimeEval.blocked) {
+      showToast(
+        `Računa ni mogoče izdati: ${workTimeEval.violations.map((v) => v.message).join(' ')}`,
+        'error'
+      );
+      return;
+    }
+    if (workTimeEval.warning) {
+      showToast(
+        `Opozorilo delovnega časa: ${workTimeEval.violations.map((v) => v.message).join(' ')}`,
+        'warning'
+      );
+    }
     const closedOrder: Order = {
       ...order,
       serviceStatus: 'closed',
@@ -723,6 +754,7 @@ export function App() {
               settings={settings}
               currentShift={currentShift}
               discountRules={discountRules}
+              salesBlocked={salesBlockedByClockIn}
               onSaveSettings={saveSettings}
               onUpdateOrder={handleUpdateCurrentOrder}
               onHoldOrder={handleHoldOrder}
@@ -884,6 +916,9 @@ export function App() {
               onOpenAttendanceKiosk={() => setIsAttendanceModalOpen(true)}
               onUpdateAttendanceRecord={updateAttendanceRecord}
               onExportCSV={(type) => exportCSV(type)}
+              workTimeEntries={workTimeEntries}
+              onAddWorkTimeEntry={addWorkTimeEntry}
+              onDeleteWorkTimeEntry={deleteWorkTimeEntry}
             />
           )}
 
@@ -925,12 +960,16 @@ export function App() {
         activeOperator={activeOperator}
         attendance={attendance}
         orders={orders}
+        settings={settings}
+        workTimeEntries={workTimeEntries}
         onClockIn={clockIn}
         onStartBreak={startBreak}
         onEndBreak={endBreak}
         onStartBusinessTrip={startBusinessTrip}
         onEndBusinessTrip={endBusinessTrip}
         onClockOut={clockOut}
+        onAddWorkTimeEntry={addWorkTimeEntry}
+        onDeleteWorkTimeEntry={deleteWorkTimeEntry}
         onShowToast={showToast}
       />
 

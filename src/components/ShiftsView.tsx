@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { Shift, Operator, Order, CashMovement, RestaurantSettings, AttendanceRecord } from '../types';
+import { Shift, Operator, Order, CashMovement, RestaurantSettings, AttendanceRecord, WorkTimeEntry } from '../types';
 import { computeShiftAggregates, formatCents, formatDateTime, formatTime } from '../storage';
 import { parseEurToCents } from '../lib/totals';
 import { getFiscalCountry } from '../lib/fiscal';
@@ -41,7 +41,23 @@ interface ShiftsViewProps {
     managerName: string,
     reason: string
   ) => void;
-  onExportCSV?: (type: 'orders' | 'history' | 'payments' | 'shifts' | 'menu' | 'customers' | 'attendance') => void;
+  onExportCSV?: (
+    type:
+      | 'orders'
+      | 'history'
+      | 'payments'
+      | 'shifts'
+      | 'menu'
+      | 'customers'
+      | 'attendance'
+      | 'attendance_events'
+      | 'accounting'
+  ) => void;
+  workTimeEntries?: WorkTimeEntry[];
+  onAddWorkTimeEntry?: (
+    entry: Omit<WorkTimeEntry, 'id' | 'createdAt'> & { createdBy?: string }
+  ) => { ok: boolean; message?: string; record?: WorkTimeEntry } | void;
+  onDeleteWorkTimeEntry?: (entryId: string) => void;
 }
 
 export function ShiftsView({
@@ -59,6 +75,9 @@ export function ShiftsView({
   onOpenAttendanceKiosk,
   onUpdateAttendanceRecord,
   onExportCSV,
+  workTimeEntries,
+  onAddWorkTimeEntry,
+  onDeleteWorkTimeEntry,
 }: ShiftsViewProps) {
   // Tab state: Shifts vs Attendance (ZEPDSV-A)
   const [activeTab, setActiveTab] = useState<'shifts' | 'attendance'>('shifts');
@@ -295,6 +314,9 @@ export function ShiftsView({
             onOpenKiosk={onOpenAttendanceKiosk || (() => {})}
             onUpdateAttendanceRecord={onUpdateAttendanceRecord}
             onExportCSV={onExportCSV}
+            workTimeEntries={workTimeEntries}
+            onAddWorkTimeEntry={onAddWorkTimeEntry}
+            onDeleteWorkTimeEntry={onDeleteWorkTimeEntry}
             onShowToast={onShowToast}
           />
         </div>

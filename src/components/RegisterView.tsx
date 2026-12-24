@@ -69,6 +69,7 @@ interface RegisterViewProps {
   settings: RestaurantSettings;
   currentShift: Shift | undefined;
   discountRules: DiscountRule[];
+  salesBlocked?: boolean;
   onSaveSettings: (s: RestaurantSettings) => void;
   onUpdateOrder: (updated: Order) => Order;
   onHoldOrder: (order: Order) => void;
@@ -91,6 +92,7 @@ export function RegisterView({
   settings,
   currentShift,
   discountRules,
+  salesBlocked = false,
   onSaveSettings,
   onUpdateOrder,
   onHoldOrder,
@@ -542,7 +544,14 @@ export function RegisterView({
     }
   };
 
+  const ensureSalesAllowed = () => {
+    if (!salesBlocked) return true;
+    onShowToast('Za prodajo v blagajni morate najprej registrirati prihod na delo.', 'error');
+    return false;
+  };
+
   const handleSendToKitchen = () => {
+    if (!ensureSalesAllowed()) return;
     if (unsentCount === 0) {
       onShowToast('Vse postavke tega naročila so že poslane v kuhinjo.', 'info');
       return;
@@ -1516,7 +1525,10 @@ export function RegisterView({
 
             <button
               type="button"
-              onClick={handleSendToKitchen}
+              onClick={() => {
+                if (!ensureSalesAllowed()) return;
+                handleSendToKitchen();
+              }}
               disabled={unsentCount === 0}
               className="h-12 rounded-md bg-[#282824] text-white text-[13px] font-semibold hover:bg-black flex items-center justify-center gap-1.5 disabled:opacity-40"
             >
@@ -1537,7 +1549,10 @@ export function RegisterView({
               </button>
               <button
                 type="button"
-                onClick={() => onCloseOrder(currentOrder)}
+                onClick={() => {
+                  if (!ensureSalesAllowed()) return;
+                  onCloseOrder(currentOrder);
+                }}
                 className="flex-1 h-[48px] rounded-md bg-[#256044] text-white text-[15px] font-semibold hover:bg-[#1f5039] flex items-center justify-center gap-2"
               >
                 <CheckCircle className="w-5 h-5" />
@@ -1547,7 +1562,10 @@ export function RegisterView({
           ) : (
             <button
               type="button"
-              onClick={() => setIsPaymentOpen(true)}
+              onClick={() => {
+                if (!ensureSalesAllowed()) return;
+                setIsPaymentOpen(true);
+              }}
               disabled={activeLines.length === 0}
               className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] flex items-center justify-center gap-2 disabled:opacity-50"
             >
