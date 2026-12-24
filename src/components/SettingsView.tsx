@@ -46,7 +46,15 @@ import {
   KeyRound,
   Eye,
   EyeOff,
+  Printer,
+  FileText,
+  FileUp,
 } from 'lucide-react';
+import { EInvoiceSettingsSection } from './office/EInvoiceSettingsSection';
+import { VkrRegisterSection } from './office/VkrRegisterSection';
+import { InternalActModal } from './office/InternalActModal';
+import { PrinterTestModal } from './PrinterTestModal';
+import { downloadFullBackupJSON, restoreFullBackupJSON } from '../lib/backup';
 
 interface SettingsViewProps {
   settings: RestaurantSettings;
@@ -204,8 +212,10 @@ export function SettingsView({
     ROLE_DEFAULT_PERMISSIONS.server
   );
 
-  // Reset confirmation state
+  // Reset confirmation & office modals state
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [internalActOpen, setInternalActOpen] = useState(false);
+  const [printerTestOpen, setPrinterTestOpen] = useState(false);
 
   const preset = FISCAL_COUNTRY_PRESETS[fiscalCountry];
   const taxIdCheck = useMemo(
@@ -1395,30 +1405,43 @@ export function SettingsView({
             </div>
 
             {fiscalCountry === 'HR' ? (
-              <div className="sm:col-span-3">
-                <label className="font-medium text-[#282824] block mb-1">
-                  Oznaka internega akta (Fiskalizacija HR)
-                </label>
-                <input
-                  type="text"
-                  value={internalActNumber}
-                  onChange={(e) => setInternalActNumber(e.target.value)}
-                  placeholder="IA-2026-01"
-                  className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px]"
-                />
+              <div className="sm:col-span-3 flex flex-col sm:flex-row sm:items-end gap-3">
+                <div className="flex-1">
+                  <label className="font-medium text-[#282824] block mb-1">
+                    Oznaka internega akta (Fiskalizacija HR)
+                  </label>
+                  <input
+                    type="text"
+                    value={internalActNumber}
+                    onChange={(e) => setInternalActNumber(e.target.value)}
+                    placeholder="IA-2026-01"
+                    className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInternalActOpen(true)}
+                  className="h-[40px] px-3.5 rounded-md border border-[#DEDFD8] bg-[#F7F6F3] text-[13px] font-semibold text-[#282824] hover:bg-[#ecebe6] flex items-center gap-1.5 shrink-0"
+                >
+                  <FileText className="w-4 h-4 text-[#3D580B]" />
+                  Interni akt (izpis)
+                </button>
               </div>
             ) : (
-              <div className="sm:col-span-3">
-                <label className="font-medium text-[#282824] block mb-1">
-                  Serijska številka VKR (Vezana knjiga računov — ob daljšem izpadu)
-                </label>
-                <input
-                  type="text"
-                  value={vkrSerialNumber}
-                  onChange={(e) => setVkrSerialNumber(e.target.value)}
-                  placeholder="npr. VKR-2026-000123"
-                  className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px] font-mono"
-                />
+              <div className="sm:col-span-3 space-y-3">
+                <div>
+                  <label className="font-medium text-[#282824] block mb-1">
+                    Serijska številka VKR (Vezana knjiga računov — ob daljšem izpadu)
+                  </label>
+                  <input
+                    type="text"
+                    value={vkrSerialNumber}
+                    onChange={(e) => setVkrSerialNumber(e.target.value)}
+                    placeholder="npr. VKR-2026-000123"
+                    className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px] font-mono"
+                  />
+                </div>
+                <VkrRegisterSection defaultSerial={vkrSerialNumber} onShowToast={onShowToast} />
               </div>
             )}
 
@@ -1447,6 +1470,9 @@ export function SettingsView({
             </div>
           </div>
         </div>
+
+        {/* 3b. eRačuni (UBL 2.1 / e-SLOG 2.0 / UJP kvota) */}
+        <EInvoiceSettingsSection settings={settings} onShowToast={onShowToast} />
 
         {/* 4. Staff Operators Manager */}
         <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
@@ -1636,6 +1662,17 @@ export function SettingsView({
                   />
                   <span>58 mm (kompaktni / mobilni)</span>
                 </label>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setPrinterTestOpen(true)}
+                  className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-[#F7F6F3] text-[13px] font-semibold text-[#282824] hover:bg-[#ecebe6] flex items-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4 text-[#3D580B]" />
+                  Test tiskalnika ({printerPaperWidth})
+                </button>
               </div>
             </div>
           </div>
@@ -1848,6 +1885,63 @@ export function SettingsView({
                 <Download className="w-3.5 h-3.5 text-[#63635D]" />
                 Delovni čas za računovodstvo Excel (.xlsx)
               </button>
+            </div>
+          </div>
+
+          {/* Full JSON Backup & Restore */}
+          <div className="pt-4 border-t border-[#DEDFD8] flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+            <div>
+              <span className="font-bold text-[14px] text-[#282824] block">
+                Polna varnostna kopija (JSON)
+              </span>
+              <span className="text-[12px] text-[#63635D]">
+                Vključuje blagajno, nastavitve eRačunov, cenike, VKR, opombe natakarjev in ponudbe.
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const res = downloadFullBackupJSON();
+                  onShowToast(
+                    `Varnostna kopija prenesena (${res.keyCount} zapisov).`,
+                    'success'
+                  );
+                }}
+                className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5"
+              >
+                <Download className="w-4 h-4 text-[#3D580B]" />
+                Prenesi kopijo (.json)
+              </button>
+              <label className="h-[38px] px-3.5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5 cursor-pointer">
+                <FileUp className="w-4 h-4 text-[#3D580B]" />
+                Obnovi (.json)
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const raw = await file.text();
+                      const res = restoreFullBackupJSON(raw);
+                      onShowToast(
+                        `Obnovljenih ${res.restoredKeys} zapisov. Osvežujem aplikacijo…`,
+                        'success'
+                      );
+                      window.setTimeout(() => window.location.reload(), 600);
+                    } catch (err) {
+                      onShowToast(
+                        err instanceof Error ? err.message : 'Napaka pri obnovi kopije.',
+                        'error'
+                      );
+                    } finally {
+                      e.target.value = '';
+                    }
+                  }}
+                />
+              </label>
             </div>
           </div>
 
@@ -2186,6 +2280,18 @@ export function SettingsView({
           </div>
         </div>
       )}
+      <InternalActModal
+        isOpen={internalActOpen}
+        onClose={() => setInternalActOpen(false)}
+        settings={settings}
+      />
+
+      <PrinterTestModal
+        isOpen={printerTestOpen}
+        onClose={() => setPrinterTestOpen(false)}
+        settings={settings}
+        paperWidth={printerPaperWidth}
+      />
     </div>
   );
 }

@@ -8,11 +8,13 @@ import {
 } from 'lucide-react';
 import {
   Category,
+  DeliveryNote,
   MenuItem,
   Order,
   RestaurantSettings,
   Shift,
 } from '../../types';
+import { AccountingExportsSection } from '../office/AccountingExportsSection';
 import {
   buildOperatorSalesRows,
   closedOrdersInRange,
@@ -38,7 +40,9 @@ interface ReportsViewProps {
   menuItems: MenuItem[];
   categories: Category[];
   settings: RestaurantSettings;
+  deliveryNotes?: DeliveryNote[];
   initialZOpen?: boolean;
+  onShowToast?: (msg: string, type: 'success' | 'warning' | 'error' | 'info') => void;
 }
 
 type RangeKey = 'today' | 'yesterday' | 'last7' | 'last14' | 'custom';
@@ -58,7 +62,9 @@ export function ReportsView({
   menuItems,
   categories,
   settings,
+  deliveryNotes = [],
   initialZOpen = false,
+  onShowToast,
 }: ReportsViewProps) {
   const today = dateKey(new Date());
   const yesterday = addDaysKey(today, -1);
@@ -916,6 +922,17 @@ export function ReportsView({
               )}
             </div>
           </div>
+        </section>
+
+        {/* Accounting Exports (12 cols) */}
+        <section className="lg:col-span-12">
+          <AccountingExportsSection
+            orders={allOrders}
+            deliveryNotes={deliveryNotes}
+            menuItems={menuItems}
+            settings={settings}
+            onShowToast={onShowToast || (() => {})}
+          />
         </section>
       </div>
 

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Order, RestaurantSettings } from '../types';
 import { formatTime } from '../storage';
 import { stationLabel } from '../lib/stations';
+import { getOrderPartyNote } from '../lib/waiterToolsStore';
 import { ChefHat, Printer, Wine, X } from 'lucide-react';
 
 interface StationTicketModalProps {
@@ -134,6 +135,7 @@ export function StationTicketModal({
             </div>
             <div className="text-[22px] font-bold tracking-tight mt-0.5">
               {order.type === 'dine_in' ? `MIZA ${order.tableNumber ?? '—'}` : 'ZA S SEBOJ'}
+              {getOrderPartyNote(order.id) ? ` – ${getOrderPartyNote(order.id)}` : ''}
             </div>
             <div className="flex justify-center gap-3 text-[12px] font-medium mt-1">
               <span>{order.orderNumber}</span>

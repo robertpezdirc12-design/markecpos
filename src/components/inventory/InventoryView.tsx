@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   BookOpen,
+  ClipboardCheck,
   ClipboardCopy,
   ClipboardList,
   Download,
@@ -47,9 +48,10 @@ import { Modal } from '../Modal';
 import { DeliveryNoteDialog } from './DeliveryNoteDialog';
 import { DeliveryNotePreviewModal } from './DeliveryNotePreviewModal';
 import { NormativesSection } from './NormativesSection';
+import { OfficeStockSection } from './OfficeStockSection';
 import { StockDialog, StockDialogMode } from './StockDialog';
 
-type InventoryTab = 'stock' | 'deliveries' | 'orders' | 'norms' | 'ledger';
+type InventoryTab = 'stock' | 'deliveries' | 'orders' | 'norms' | 'office' | 'ledger';
 
 interface InventoryViewProps {
   menuItems: MenuItem[];
@@ -525,6 +527,7 @@ export function InventoryView({
             { id: 'deliveries', label: 'Dobavnice & Nabava', count: deliveryNotes.length, icon: FileText },
             { id: 'orders', label: 'Naročilnice', count: itemsToFill.length, icon: ShoppingBag },
             { id: 'norms', label: 'Normativi & Surovine', count: recipeLinkedCount, icon: BookOpen },
+            { id: 'office', label: 'Odpisi & inventura', count: scopedTrackedItems.length, icon: ClipboardCheck },
             { id: 'ledger', label: 'Dnevnik & Izvoz', count: stockLog.length, icon: ClipboardList },
           ] as const
         ).map((tab) => {
@@ -1199,6 +1202,17 @@ export function InventoryView({
           allItems={activeItems}
           categories={categories}
           onQuickRestock={(item) => setDialogState({ open: true, mode: 'restock', item })}
+        />
+      )}
+
+      {/* ================= TAB 4B: ODPISI & INVENTURNI LISTI ================= */}
+      {activeTab === 'office' && (
+        <OfficeStockSection
+          scope={scope}
+          scopedItems={scopedItems}
+          lastCostByItemId={lastCostByItemId}
+          onApplyStockChanges={onApplyStockChanges}
+          onShowToast={onShowToast}
         />
       )}
 

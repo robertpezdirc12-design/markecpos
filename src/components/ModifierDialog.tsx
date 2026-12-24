@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { MenuItem, ModifierGroup, OrderLineModifier, OrderLine } from '../types';
 import { formatCents } from '../storage';
 import { X, Plus, Minus, AlertCircle } from 'lucide-react';
+import { loadQuickItemNotes, saveQuickItemNotes } from '../lib/waiterToolsStore';
 
 interface ModifierDialogProps {
   isOpen: boolean;
@@ -264,18 +265,73 @@ export function ModifierDialog({
             );
           })}
 
-          {/* Item Special Instructions / Note */}
-          <div className="flex flex-col gap-1.5">
+          {/* Item Special Instructions / Note + Preset Quick Notes (Orderman 4.8) */}
+          <div className="flex flex-col gap-2">
             <label className="text-[13px] font-medium text-[#282824]">
               Opomba postavke (navodilo za kuhinjo)
             </label>
-            <input
-              type="text"
-              value={lineNote}
-              onChange={(e) => setLineNote(e.target.value)}
-              placeholder="npr. Omaka posebej, dodatni prtički"
-              className="h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
-            />
+            <div className="flex flex-wrap gap-1.5">
+              {loadQuickItemNotes().map((chip) => {
+                const active = lineNote
+                  .split(',')
+                  .map((s) => s.trim().toLowerCase())
+                  .includes(chip.toLowerCase());
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => {
+                      const parts = lineNote
+                        .split(',')
+                        .map((s) => s.trim())
+                        .filter(Boolean);
+                      const idx = parts.findIndex(
+                        (s) => s.toLowerCase() === chip.toLowerCase()
+                      );
+                      if (idx >= 0) {
+                        parts.splice(idx, 1);
+                      } else {
+                        parts.push(chip);
+                      }
+                      setLineNote(parts.join(', '));
+                    }}
+                    className={`px-2.5 py-1 rounded-md border text-[12px] font-medium transition-colors ${
+                      active
+                        ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                        : 'bg-[#F7F6F3] border-[#DEDFD8] text-[#282824] hover:bg-[#ecebe6]'
+                    }`}
+                  >
+                    {chip}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={lineNote}
+                onChange={(e) => setLineNote(e.target.value)}
+                placeholder="npr. Omaka posebej, dodatni prtički"
+                className="flex-1 h-[44px] px-3 rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
+              />
+              {lineNote.trim() &&
+                !lineNote.includes(',') &&
+                !loadQuickItemNotes().some(
+                  (n) => n.toLowerCase() === lineNote.trim().toLowerCase()
+                ) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveQuickItemNotes([...loadQuickItemNotes(), lineNote.trim()]);
+                      setLineNote(lineNote.trim());
+                    }}
+                    className="h-[44px] px-3 rounded-md border border-[#3D580B]/40 bg-[#EDF3E4] text-[#3D580B] text-[12px] font-semibold whitespace-nowrap hover:bg-[#dfe9cf]"
+                    title="Shrani kot predvpisano hitro opombo"
+                  >
+                    + Shrani
+                  </button>
+                )}
+            </div>
           </div>
         </div>
 

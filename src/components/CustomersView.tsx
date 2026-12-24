@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
-import { Customer, Order } from '../types';
+import { Customer, DeliveryNote, Order } from '../types';
 import { formatCents, formatDateTime } from '../storage';
+import { SuppliersTab } from './office/SuppliersTab';
+import { CustomerEInvoicePanel } from './office/CustomerEInvoicePanel';
 import { 
   Search, 
   Plus, 
@@ -19,20 +21,23 @@ import {
 interface CustomersViewProps {
   customers: Customer[];
   orders: Order[];
+  deliveryNotes?: DeliveryNote[];
   onSaveCustomer: (customer: Customer) => void;
   onStartOrderForCustomer: (customer: Customer) => void;
   onViewOrderDetail: (order: Order) => void;
-  onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
+  onShowToast: (msg: string, type: 'success' | 'warning' | 'error' | 'info') => void;
 }
 
 export function CustomersView({
   customers,
   orders,
+  deliveryNotes = [],
   onSaveCustomer,
   onStartOrderForCustomer,
   onViewOrderDetail,
   onShowToast,
 }: CustomersViewProps) {
+  const [partnerTab, setPartnerTab] = useState<'customers' | 'suppliers'>('customers');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCustomerId, setSelectedCustomerId] = useState<string>(
     customers.length > 0 ? customers[0].id : ''
@@ -131,26 +136,62 @@ export function CustomersView({
   return (
     <div className="flex-1 flex flex-col p-4 lg:p-6 max-w-[1440px] w-full mx-auto overflow-y-auto">
       {/* Header */}
-      <div className="flex justify-between items-center pb-4 border-b border-[#DEDFD8]">
+      <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-[#DEDFD8]">
         <div>
           <h1 className="text-[24px] font-semibold text-[#282824] leading-tight">
-            Stranke
+            {partnerTab === 'customers' ? 'Stranke' : 'Dobavitelji'}
           </h1>
           <p className="text-[13px] text-[#63635D] mt-0.5">
-            Imenik strank, preference, alergeni in zgodovina obiskov
+            {partnerTab === 'customers'
+              ? 'Imenik strank, preference, alergeni in zgodovina obiskov'
+              : 'Šifrant dobaviteljev, DŠ, IBAN, rok plačila in nabavni konto'}
           </p>
         </div>
 
-        <button
-          onClick={() => handleOpenModal()}
-          className="h-[38px] px-4 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] transition-colors flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" />
-          Dodaj stranko
-        </button>
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 p-1 bg-[#F7F6F3] border border-[#DEDFD8] rounded-lg">
+            <button
+              type="button"
+              onClick={() => setPartnerTab('customers')}
+              className={`h-[34px] px-3 text-[13px] font-semibold rounded-md transition-colors ${
+                partnerTab === 'customers'
+                  ? 'bg-white text-[#282824] shadow-sm'
+                  : 'text-[#63635D] hover:text-[#282824]'
+              }`}
+            >
+              Stranke
+            </button>
+            <button
+              type="button"
+              onClick={() => setPartnerTab('suppliers')}
+              className={`h-[34px] px-3 text-[13px] font-semibold rounded-md transition-colors ${
+                partnerTab === 'suppliers'
+                  ? 'bg-white text-[#282824] shadow-sm'
+                  : 'text-[#63635D] hover:text-[#282824]'
+              }`}
+            >
+              Dobavitelji
+            </button>
+          </div>
+
+          {partnerTab === 'customers' && (
+            <button
+              onClick={() => handleOpenModal()}
+              className="h-[38px] px-4 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] transition-colors flex items-center gap-1.5"
+            >
+              <Plus className="w-4 h-4" />
+              Dodaj stranko
+            </button>
+          )}
+        </div>
       </div>
 
-      {/* Two-Column Layout */}
+      {partnerTab === 'suppliers' ? (
+        <div className="my-4">
+          <SuppliersTab deliveryNotes={deliveryNotes} onShowToast={onShowToast} />
+        </div>
+      ) : (
+      /* Two-Column Layout */
       <div className="flex flex-col md:flex-row gap-6 my-4 flex-1 overflow-hidden">
         {/* Left Column: Customer Directory (320px) */}
         <div className="w-full md:w-[320px] flex flex-col gap-3 shrink-0">
@@ -296,6 +337,12 @@ export function CustomersView({
               </span>
             </div>
 
+            <CustomerEInvoicePanel
+              customerId={selectedCustomer.id}
+              customerName={selectedCustomer.name}
+              onShowToast={onShowToast}
+            />
+
             {/* Order History */}
             <div className="flex flex-col gap-3">
               <h3 className="font-bold text-[16px] text-[#282824]">
@@ -361,6 +408,7 @@ export function CustomersView({
           </div>
         )}
       </div>
+      )}
 
       {/* Customer Create/Edit Modal */}
       {isModalOpen && (

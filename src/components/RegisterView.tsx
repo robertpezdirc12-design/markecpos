@@ -27,6 +27,18 @@ import {
 } from '../lib/discounts';
 import { availableToAdd, canSend, stockStatus } from '../lib/stock';
 import { formatHHMM } from '../lib/time';
+import { parseEurToCents } from '../lib/totals';
+import {
+  formatQtySl,
+  loadArticleMetaMap,
+  loadCategoryMetaMap,
+  loadPriceLists,
+  loadQuickShortcuts,
+  resolveActivePriceList,
+  resolveEffectiveItemPrice,
+} from '../lib/articleMetaStore';
+import { getCustomerEInvoiceMeta } from '../lib/eInvoiceStore';
+import { getOrderPartyNote, setOrderPartyNote } from '../lib/waiterToolsStore';
 import { DishImage } from './DishImage';
 import { Modal } from './Modal';
 import { ManagerPinDialog } from './ManagerPinDialog';
@@ -37,9 +49,11 @@ import { VoidDialog } from './VoidDialog';
 import { PaymentDialog } from './PaymentDialog';
 import { SplitCheckModal } from './SplitCheckModal';
 import { StationTicketModal } from './StationTicketModal';
+import { QuickCalculatorModal } from './QuickCalculatorModal';
 import {
   BadgePercent,
   BellRing,
+  Calculator,
   Check,
   CheckCircle,
   LayoutGrid,
@@ -50,6 +64,7 @@ import {
   Search,
   Send,
   Split,
+  Tag,
   Timer,
   User,
   Users as GuestsIcon,
@@ -118,8 +133,22 @@ export function RegisterView({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [hhBannerDismissed, setHhBannerDismissed] = useState(false);
+  const articleMetaMap = useMemo(() => loadArticleMetaMap(), [menuItems]);
+  const categoryMetaMap = useMemo(() => loadCategoryMetaMap(), [categories]);
+  const quickShortcuts = useMemo(() => loadQuickShortcuts(), [menuItems, categories]);
+  const priceLists = useMemo(() => loadPriceLists(), [menuItems]);
+  const activePriceList = useMemo(
+    () => resolveActivePriceList(priceLists, now),
+    [priceLists, now]
+  );
+  const [openPriceItem, setOpenPriceItem] = useState<MenuItem | null>(null);
+  const [openPriceInput, setOpenPriceInput] = useState('');
+  const [decimalQtyLine, setDecimalQtyLine] = useState<OrderLine | null>(null);
+  const [decimalQtyInput, setDecimalQtyInput] = useState('');
   const [isSplitModalOpen, setIsSplitModalOpen] = useState(false);
   const [isStationTicketOpen, setIsStationTicketOpen] = useState(false);
+  const [isCalculatorOpen, setIsCalculatorOpen] = useState(false);
+  const [partyNoteTick, setPartyNoteTick] = useState(0);
   const [activeCourse, setActiveCourse] = useState<CourseNumber>(1);
 
   // Modals state
@@ -186,20 +215,23 @@ export function RegisterView({
     return menuItems.filter((item) => {
       if (item.archived) return false;
       if (item.category === 'stock_raw') return false;
+      if (categoryMetaMap[item.category]?.tempRemoved) return false;
       if (selectedCategoryId === 'all' && visibleCategoryIds.size > 0 && !visibleCategoryIds.has(item.category)) {
         return false;
       }
       const matchesCat =
         selectedCategoryId === 'all' || item.category === selectedCategoryId;
       const q = searchQuery.toLowerCase().trim();
+      const shortLabel = (articleMetaMap[item.id]?.shortButtonLabel || '').toLowerCase();
       const matchesSearch =
         !q ||
         item.name.toLowerCase().includes(q) ||
+        shortLabel.includes(q) ||
         item.code.toLowerCase().includes(q) ||
         item.description.toLowerCase().includes(q);
       return matchesCat && matchesSearch;
     });
-  }, [menuItems, selectedCategoryId, searchQuery, visibleCategoryIds]);
+  }, [menuItems, selectedCategoryId, searchQuery, visibleCategoryIds, categoryMetaMap, articleMetaMap]);
 
   const activeLines = currentOrder.lines.filter((l) => !l.voided);
   const unsentLines = activeLines.filter((l) => !l.sent);
@@ -236,7 +268,7 @@ export function RegisterView({
       quantity,
       selectedModifiers,
       unitPriceCentsSnapshot: unitPriceCents,
-      lineTotalCents: unitPriceCents * quantity,
+      lineTotalCents: Math.round(unitPriceCents * quantity),
       station: item.station,
       addedAt: nowIso,
       sent: false,
@@ -273,9 +305,32 @@ export function RegisterView({
       return;
     }
 
+    if (categoryMetaMap[item.category]?.tempRemoved) {
+      onShowToast(`Skupina tega artikla je začasno umaknjena iz prodaje.`, 'warning');
+      return;
+    }
+
+    const meta = articleMetaMap[item.id];
+    const resolvedPrice = resolveEffectiveItemPrice(
+      item.id,
+      item.priceCents,
+      activePriceList
+    );
+    if (meta?.priceAtSale) {
+      setOpenPriceInput((resolvedPrice.priceCents / 100).toFixed(2).replace('.', ','));
+      setOpenPriceItem(item);
+      return;
+    }
+
+    const effectivePriceCents = meta?.freeHiddenOnReceipt ? 0 : resolvedPrice.priceCents;
+
     if (item.modifierGroupIds.length > 0) {
       setEditingLine(null);
-      setSelectedMenuItem(item);
+      setSelectedMenuItem(
+        effectivePriceCents === item.priceCents
+          ? item
+          : { ...item, priceCents: effectivePriceCents }
+      );
       return;
     }
 
@@ -303,7 +358,7 @@ export function RegisterView({
     } else {
       nextLines = [
         ...currentOrder.lines,
-        buildNewLine(item, 1, [], item.priceCents, ''),
+        buildNewLine(item, 1, [], effectivePriceCents, ''),
       ];
     }
 
@@ -463,6 +518,23 @@ export function RegisterView({
     }
 
     const valueInt = itemDiscKind === 'percent' ? Math.round(num) : Math.round(num * 100);
+    const maxDiscPct = articleMetaMap[discountingLine.menuItemId]?.maxDiscountPercent;
+    if (maxDiscPct !== undefined && maxDiscPct !== null) {
+      const effectivePct =
+        itemDiscKind === 'percent'
+          ? valueInt
+          : discountingLine.lineTotalCents > 0
+          ? (valueInt * 100) / discountingLine.lineTotalCents
+          : 100;
+      if (effectivePct > maxDiscPct + 0.01) {
+        setItemDiscError(
+          maxDiscPct === 0
+            ? 'Za ta artikel popust ni dovoljen (maks. 0 %, npr. tobačni izdelki / omejitev).'
+            : `Največji dovoljeni popust za ta artikel je ${maxDiscPct} %.`
+        );
+        return;
+      }
+    }
     const needsPin = needsManagerForItemDiscount(itemDiscKind, valueInt);
     const labelSuffix =
       itemDiscKind === 'percent' ? `${valueInt} %` : `−${formatCents(valueInt)}`;
@@ -666,6 +738,23 @@ export function RegisterView({
     },
     approvedBy?: string | null
   ): Order | null => {
+    if (currentOrder.customerId) {
+      const buyerMeta = getCustomerEInvoiceMeta(currentOrder.customerId);
+      if (kind === 'delivery_note' && buyerMeta && !buyerMeta.allowDeliveryNotes) {
+        onShowToast(
+          'Tej stranki ni dovoljeno izdajati dobavnic (Stranke → B2B / eRačun).',
+          'error'
+        );
+        return null;
+      }
+      if (kind === 'representation' && buyerMeta && !buyerMeta.allowRepresentation) {
+        onShowToast(
+          'Ta stranka nima dovoljenja za reprezentanco (Stranke → B2B / eRačun).',
+          'error'
+        );
+        return null;
+      }
+    }
     const nowIso = new Date().toISOString();
     const kindLabels: Record<string, string> = {
       internal_consumption: 'Interna poraba (osebje)',
@@ -889,6 +978,47 @@ export function RegisterView({
           </div>
         </div>
 
+        {/* Quick Shortcuts Strip (Advantik 1.3.8) */}
+        {quickShortcuts.length > 0 && (
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-2 shrink-0">
+            {quickShortcuts.map((sc) => (
+              <button
+                key={sc.id}
+                type="button"
+                onClick={() => {
+                  if (sc.kind === 'category') {
+                    setSelectedCategoryId(sc.targetId);
+                  } else if (sc.kind === 'course') {
+                    const c = (Number(sc.targetId) === 2 ? 2 : Number(sc.targetId) === 3 ? 3 : 1) as CourseNumber;
+                    setActiveCourse(c);
+                    onShowToast(`Aktivni hod: Hod ${c}`, 'info');
+                  } else {
+                    const it = menuItemsMap.get(sc.targetId);
+                    if (it) handleItemTileClick(it);
+                  }
+                }}
+                className="h-9 px-3 rounded-md text-white text-[12px] font-semibold whitespace-nowrap shrink-0 hover:opacity-90 active:scale-[0.98] transition-all"
+                style={{ backgroundColor: sc.color || '#3D580B' }}
+              >
+                {sc.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Active Price List Strip (Advantik 1.3.7) */}
+        {activePriceList && (
+          <div className="mb-2 px-3 py-1.5 rounded-lg border border-[#3D580B]/30 bg-[#EDF3E4] text-[#3D580B] text-[12px] font-semibold flex items-center gap-2 shrink-0">
+            <Tag className="w-3.5 h-3.5 shrink-0" />
+            <span>Aktivni cenik: {activePriceList.name}</span>
+            {(activePriceList.startTime || activePriceList.endTime) && (
+              <span className="text-[#3D580B]/80 font-normal">
+                ({activePriceList.startTime || '00:00'}–{activePriceList.endTime || '23:59'})
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Category Pills */}
         <div className="flex items-center gap-2 overflow-x-auto pb-2 shrink-0">
           <button
@@ -905,20 +1035,34 @@ export function RegisterView({
           {categories
             .filter((c) => c.visible)
             .sort((a, b) => a.sortOrder - b.sortOrder)
-            .map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategoryId(cat.id)}
-                className={`h-[44px] px-4 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors border ${
-                  selectedCategoryId === cat.id
-                    ? 'bg-[#282824] text-white border-[#282824]'
-                    : 'bg-[#FFFFFF] text-[#282824] border-[#DEDFD8] hover:bg-[#ecebe6]'
-                }`}
-              >
-                {cat.name}
-              </button>
-            ))}
+            .map((cat) => {
+              const cMeta = categoryMetaMap[cat.id];
+              const isTempRemoved = Boolean(cMeta?.tempRemoved);
+              const isSelected = selectedCategoryId === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  disabled={isTempRemoved}
+                  onClick={() => setSelectedCategoryId(cat.id)}
+                  className={`h-[44px] px-4 rounded-lg text-[13px] font-semibold whitespace-nowrap transition-colors border flex items-center gap-1.5 ${
+                    isTempRemoved
+                      ? 'bg-[#F7F6F3] text-[#63635D] border-[#DEDFD8] line-through opacity-60 cursor-not-allowed'
+                      : isSelected
+                      ? 'bg-[#282824] text-white border-[#282824]'
+                      : 'bg-[#FFFFFF] text-[#282824] border-[#DEDFD8] hover:bg-[#ecebe6]'
+                  }`}
+                >
+                  {cMeta?.color && !isTempRemoved && (
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: cMeta.color }}
+                    />
+                  )}
+                  {cat.name}
+                </button>
+              );
+            })}
         </div>
 
         {/* O6: 86 Board Strip */}
@@ -995,7 +1139,24 @@ export function RegisterView({
                 );
               }
 
-              const ariaName = `${item.name}, ${formatCents(item.priceCents)}${badgeAria}`;
+              const itemMeta = articleMetaMap[item.id];
+              const tileLabel = itemMeta?.shortButtonLabel || item.name;
+              const tileColor = itemMeta?.buttonColor;
+              const resolvedTilePrice = resolveEffectiveItemPrice(
+                item.id,
+                item.priceCents,
+                activePriceList
+              );
+              const priceLabel = itemMeta?.priceAtSale
+                ? 'Po vnosu'
+                : itemMeta?.freeHiddenOnReceipt
+                ? '0,00 €'
+                : formatCents(resolvedTilePrice.priceCents);
+              const isFromPriceList =
+                !itemMeta?.priceAtSale &&
+                !itemMeta?.freeHiddenOnReceipt &&
+                resolvedTilePrice.fromPriceList;
+              const ariaName = `${item.name}, ${priceLabel}${isFromPriceList ? ` (cenik ${activePriceList?.name})` : ''}${badgeAria}`;
 
               if (tileStyle === 'compact') {
                 return (
@@ -1011,18 +1172,23 @@ export function RegisterView({
                         ? 'bg-[#F7F6F3] border-[#DEDFD8] cursor-not-allowed'
                         : 'bg-[#FFFFFF] border-[#DEDFD8] hover:border-[#3D580B] active:bg-[#EDF3E4] active:scale-[0.98]'
                     } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]`}
+                    style={tileColor && !isUnavailable ? { borderTopWidth: 4, borderTopColor: tileColor } : undefined}
                   >
                     <div>
                       <span className="font-serif font-semibold text-[15px] leading-[19px] text-[#282824] line-clamp-2 block">
-                        {item.name}
+                        {tileLabel}
                       </span>
                       <span className="text-[11px] text-[#63635D] block mt-0.5">
                         {item.code}
                       </span>
                     </div>
                     <div className="flex items-center justify-between w-full">
-                      <span className="font-bold text-[15px] text-[#282824] tabular-nums">
-                        {formatCents(item.priceCents)}
+                      <span
+                        className={`font-bold text-[15px] tabular-nums ${
+                          isFromPriceList ? 'text-[#3D580B]' : 'text-[#282824]'
+                        }`}
+                      >
+                        {priceLabel}
                       </span>
                       {badgeNode}
                     </div>
@@ -1043,6 +1209,7 @@ export function RegisterView({
                       ? 'bg-[#FFFFFF] border-[#DEDFD8] cursor-not-allowed'
                       : 'bg-[#FFFFFF] border-[#DEDFD8] hover:border-[#3D580B] active:bg-[#EDF3E4] active:scale-[0.98]'
                   } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]`}
+                  style={tileColor && !isUnavailable ? { borderBottomWidth: 4, borderBottomColor: tileColor } : undefined}
                 >
                   <div
                     className={`w-full aspect-[3/2] ${
@@ -1059,11 +1226,15 @@ export function RegisterView({
                   </div>
                   <div className="p-[10px_12px_12px] flex-1 flex flex-col justify-between w-full">
                     <span className="font-serif font-semibold text-[15px] leading-[19px] text-[#282824] line-clamp-2 min-h-[38px] block">
-                      {item.name}
+                      {tileLabel}
                     </span>
                     <div className="mt-1.5 flex items-center justify-between w-full gap-1">
-                      <span className="font-bold text-[15px] leading-none text-[#282824] tabular-nums">
-                        {formatCents(item.priceCents)}
+                      <span
+                        className={`font-bold text-[15px] leading-none tabular-nums ${
+                          isFromPriceList ? 'text-[#3D580B]' : 'text-[#282824]'
+                        }`}
+                      >
+                        {priceLabel}
                       </span>
                       {badgeNode}
                     </div>
@@ -1175,6 +1346,34 @@ export function RegisterView({
                 {currentOrder.customerName || 'Gost'}
               </span>
             </button>
+            <button
+              type="button"
+              onClick={() => setIsCalculatorOpen(true)}
+              title="Odpri vgrajeni kalkulator (Orderman 4.19)"
+              aria-label="Kalkulator"
+              className="h-11 px-3 rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[#282824] font-semibold hover:bg-[#ecebe6] flex items-center gap-1.5 shrink-0"
+            >
+              <Calculator className="w-4 h-4 text-[#3D580B]" />
+              <span className="text-[12px]">C</span>
+            </button>
+          </div>
+
+          {/* Order Party Note / Sub-table description (Orderman 4.10) */}
+          <div className="pt-0.5" data-party-tick={partyNoteTick}>
+            <input
+              type="text"
+              value={getOrderPartyNote(currentOrder.id)}
+              onChange={(e) => {
+                setOrderPartyNote(currentOrder.id, e.target.value);
+                setPartyNoteTick((t) => t + 1);
+              }}
+              placeholder={
+                currentOrder.tableNumber
+                  ? `Opomba družbe (npr. Miza ${currentOrder.tableNumber} – Mlada družina)`
+                  : 'Opomba naročila / družbe (npr. Rdeča majica)'
+              }
+              className="w-full h-9 px-2.5 rounded border border-[#DEDFD8] bg-[#F7F6F3]/60 text-[12px] text-[#282824] placeholder:text-[#63635D]/70 focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#3D580B]"
+            />
           </div>
 
           {/* Course selector & Call Course bar */}
@@ -1356,9 +1555,23 @@ export function RegisterView({
                             >
                               -
                             </button>
-                            <span className="px-1 text-[12px] font-bold tabular-nums">
-                              {line.quantity}
-                            </span>
+                            {articleMetaMap[line.menuItemId]?.allowDecimalQty ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDecimalQtyInput(formatQtySl(line.quantity));
+                                  setDecimalQtyLine(line);
+                                }}
+                                title="Vnesi decimalno količino (npr. 0,5 ali 1,25)"
+                                className="px-2 h-11 text-[12px] font-bold tabular-nums text-[#3D580B] underline decoration-dotted hover:bg-[#EDF3E4]"
+                              >
+                                {formatQtySl(line.quantity)}
+                              </button>
+                            ) : (
+                              <span className="px-1 text-[12px] font-bold tabular-nums">
+                                {formatQtySl(line.quantity)}
+                              </span>
+                            )}
                             <button
                               type="button"
                               aria-label="Povečaj količino"
@@ -1638,6 +1851,32 @@ export function RegisterView({
         operators={operators}
         activeOperator={activeOperator}
         onAddOrderDiscount={(od: OrderDiscount) => {
+          const subtotal = currentOrder.subtotalCents;
+          const existingDiscountCents = currentOrder.orderDiscounts.reduce(
+            (sum, d) => sum + d.amountCents,
+            0
+          );
+          const effectivePct =
+            od.kind === 'percent' && currentOrder.orderDiscounts.length === 0
+              ? od.value
+              : subtotal > 0
+              ? ((existingDiscountCents + od.amountCents) * 100) / subtotal
+              : 100;
+          const violatedLine = currentOrder.lines.find((l) => {
+            if (l.voided) return false;
+            const meta = articleMetaMap[l.menuItemId];
+            if (meta?.freeHiddenOnReceipt) return false;
+            const cap = meta?.maxDiscountPercent;
+            return cap !== null && cap !== undefined && effectivePct > cap + 0.001;
+          });
+          if (violatedLine) {
+            const cap = articleMetaMap[violatedLine.menuItemId]?.maxDiscountPercent ?? 0;
+            onShowToast(
+              `Popusta ni mogoče dodati: artikel »${violatedLine.nameSnapshot}« dovoljuje največ ${cap} % popusta.`,
+              'error'
+            );
+            return;
+          }
           const nowIso = new Date().toISOString();
           recalcAndUpdate({
             ...currentOrder,
@@ -1695,7 +1934,15 @@ export function RegisterView({
               <button
                 type="button"
                 onClick={() => {
-                  onUpdateOrder({ ...currentOrder, customerId: null, customerName: null });
+                  const cleanedDiscounts = currentOrder.orderDiscounts.filter(
+                    (d) => !(d.ruleId || '').startsWith('customer-default-')
+                  );
+                  recalcAndUpdate({
+                    ...currentOrder,
+                    customerId: null,
+                    customerName: null,
+                    orderDiscounts: cleanedDiscounts,
+                  });
                   setIsCustomerPickerOpen(false);
                 }}
                 className="w-full h-11 px-3 text-left text-[13px] font-semibold text-[#AD3030] hover:bg-[#FDECEC]"
@@ -1708,7 +1955,73 @@ export function RegisterView({
                 key={c.id}
                 type="button"
                 onClick={() => {
-                  onUpdateOrder({ ...currentOrder, customerId: c.id, customerName: c.name });
+                  const buyerMeta = getCustomerEInvoiceMeta(c.id);
+                  const baseDiscounts = currentOrder.orderDiscounts.filter(
+                    (d) => !(d.ruleId || '').startsWith('customer-default-')
+                  );
+                  const pct = buyerMeta?.defaultDiscountPercent || 0;
+                  let nextDiscounts = baseDiscounts;
+                  let appliedNote = '';
+
+                  if (pct > 0) {
+                    const violated = currentOrder.lines.find((l) => {
+                      if (l.voided) return false;
+                      const m = articleMetaMap[l.menuItemId];
+                      if (m?.freeHiddenOnReceipt) return false;
+                      const cap = m?.maxDiscountPercent;
+                      return cap !== null && cap !== undefined && pct > cap + 0.001;
+                    });
+                    if (violated) {
+                      const cap = articleMetaMap[violated.menuItemId]?.maxDiscountPercent ?? 0;
+                      onShowToast(
+                        `Kupec ima privzeti popust ${pct} %, vendar artikel »${violated.nameSnapshot}« dovoljuje največ ${cap} %. Popust ni uporabljen.`,
+                        'warning'
+                      );
+                    } else {
+                      const amountCents = Math.round((currentOrder.subtotalCents * pct) / 100);
+                      const nowIso = new Date().toISOString();
+                      nextDiscounts = [
+                        ...baseDiscounts,
+                        {
+                          id: `cust-disc-${Date.now()}`,
+                          ruleId: `customer-default-${c.id}`,
+                          name: `Popust kupca (${pct} %)`,
+                          kind: 'percent',
+                          value: pct,
+                          source: 'manual',
+                          couponCode: null,
+                          reason: `Privzeti popust kupca ${c.name}`,
+                          approvedBy: null,
+                          appliedAt: nowIso,
+                          amountCents,
+                          note: null,
+                        },
+                      ];
+                      appliedNote = `Uporabljen privzeti popust kupca (${pct} %).`;
+                    }
+                  }
+
+                  recalcAndUpdate({
+                    ...currentOrder,
+                    customerId: c.id,
+                    customerName: c.name,
+                    orderDiscounts: nextDiscounts,
+                    ...(appliedNote
+                      ? {
+                          timeline: [
+                            ...currentOrder.timeline,
+                            {
+                              timestamp: new Date().toISOString(),
+                              description: appliedNote,
+                              operatorName: activeOperator.name,
+                            },
+                          ],
+                        }
+                      : {}),
+                  });
+                  if (appliedNote) {
+                    onShowToast(appliedNote, 'success');
+                  }
                   setIsCustomerPickerOpen(false);
                 }}
                 className="w-full min-h-[48px] px-3 py-2 text-left hover:bg-[#F7F6F3] flex items-center justify-between"
@@ -1908,6 +2221,141 @@ export function RegisterView({
         order={currentOrder}
         settings={settings}
         onClose={() => setIsStationTicketOpen(false)}
+      />
+
+      {/* Open Price Modal (priceAtSale - e.g. Gift Voucher custom amount) */}
+      <Modal
+        open={Boolean(openPriceItem)}
+        onClose={() => setOpenPriceItem(null)}
+        titleId="open-price-title"
+        maxWidthClass="max-w-[360px]"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!openPriceItem) return;
+            const cents = parseEurToCents(openPriceInput);
+            if (cents <= 0) {
+              onShowToast('Vnesite ceno večjo od 0 €.', 'error');
+              return;
+            }
+            const nextLines = [
+              ...currentOrder.lines,
+              buildNewLine(openPriceItem, 1, [], cents, ''),
+            ];
+            recalcAndUpdate({ ...currentOrder, lines: nextLines });
+            setOpenPriceItem(null);
+            onShowToast(`Dodano: ${openPriceItem.name} (${formatCents(cents)})`, 'success');
+          }}
+          className="p-5 space-y-4 text-[13px]"
+        >
+          <h3 id="open-price-title" className="font-semibold text-[16px] text-[#282824]">
+            Vnesite ceno: {openPriceItem?.name}
+          </h3>
+          <input
+            type="text"
+            inputMode="decimal"
+            autoFocus
+            value={openPriceInput}
+            onChange={(e) => setOpenPriceInput(e.target.value)}
+            placeholder="npr. 25,00"
+            className="h-12 px-3 w-full rounded-lg border border-[#DEDFD8] text-[20px] font-bold tabular-nums text-right"
+          />
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setOpenPriceItem(null)}
+              className="h-10 px-4 rounded-lg border border-[#DEDFD8]"
+            >
+              Prekliči
+            </button>
+            <button
+              type="submit"
+              className="h-10 px-5 rounded-lg bg-[#3D580B] text-white font-semibold"
+            >
+              Dodaj na račun
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Decimal Quantity Modal (allowDecimalQty - e.g. fish by kg, 0.5 portion) */}
+      <Modal
+        open={Boolean(decimalQtyLine)}
+        onClose={() => setDecimalQtyLine(null)}
+        titleId="decimal-qty-title"
+        maxWidthClass="max-w-[360px]"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!decimalQtyLine) return;
+            const val = Number.parseFloat(decimalQtyInput.replace(',', '.'));
+            if (!Number.isFinite(val) || val <= 0) {
+              onShowToast('Vnesite veljavno količino večjo od 0.', 'error');
+              return;
+            }
+            const rounded = Math.round(val * 1000) / 1000;
+            const nextLines = currentOrder.lines.map((l) =>
+              l.id === decimalQtyLine.id
+                ? {
+                    ...l,
+                    quantity: rounded,
+                    lineTotalCents: Math.round(l.unitPriceCentsSnapshot * rounded),
+                  }
+                : l
+            );
+            recalcAndUpdate({ ...currentOrder, lines: nextLines });
+            setDecimalQtyLine(null);
+          }}
+          className="p-5 space-y-4 text-[13px]"
+        >
+          <h3 id="decimal-qty-title" className="font-semibold text-[16px] text-[#282824]">
+            Decimalna količina: {decimalQtyLine?.nameSnapshot}
+          </h3>
+          <input
+            type="text"
+            inputMode="decimal"
+            autoFocus
+            value={decimalQtyInput}
+            onChange={(e) => setDecimalQtyInput(e.target.value)}
+            placeholder="npr. 0,5 ali 1,25"
+            className="h-12 px-3 w-full rounded-lg border border-[#DEDFD8] text-[20px] font-bold tabular-nums text-right"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {['0,25', '0,5', '0,75', '1,5'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setDecimalQtyInput(preset)}
+                className="h-8 px-3 rounded border border-[#DEDFD8] bg-[#F7F6F3] font-semibold tabular-nums hover:bg-[#EAE9E3]"
+              >
+                {preset}
+              </button>
+            ))}
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setDecimalQtyLine(null)}
+              className="h-10 px-4 rounded-lg border border-[#DEDFD8]"
+            >
+              Prekliči
+            </button>
+            <button
+              type="submit"
+              className="h-10 px-5 rounded-lg bg-[#3D580B] text-white font-semibold"
+            >
+              Shrani količino
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <QuickCalculatorModal
+        isOpen={isCalculatorOpen}
+        onClose={() => setIsCalculatorOpen(false)}
+        orderTotalCents={currentOrder.totalDueCents}
       />
     </div>
   );

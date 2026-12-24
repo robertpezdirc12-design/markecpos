@@ -3,6 +3,8 @@ import {
   Order, 
   Operator, 
   RestaurantSettings, 
+  RestaurantTable,
+  MenuItem,
   ServiceStatus, 
   PaymentStatus, 
   Shift,
@@ -31,7 +33,10 @@ import {
   FileSpreadsheet,
   Utensils,
   Wallet,
-  PencilLine
+  PencilLine,
+  ArrowRightLeft,
+  GitMerge,
+  UserCheck
 } from 'lucide-react';
 import {
   FISCAL_COUNTRY_PRESETS,
@@ -45,15 +50,31 @@ import { FiscalXmlModal } from './FiscalXmlModal';
 import { StationTicketModal } from './StationTicketModal';
 import { ManagerPinDialog } from './ManagerPinDialog';
 import { getOperatorPermissions, type PermissionKey } from '../lib/permissions';
+import { getCustomerEInvoiceMeta } from '../lib/eInvoiceStore';
+import {
+  PendingOrderTransfer,
+  clearOrderTransfer,
+  loadOrderTransfers,
+  requestOrderTransfer,
+} from '../lib/waiterToolsStore';
+import { EInvoicePackageModal } from './office/EInvoicePackageModal';
+import {
+  ConsolidatedBillingTab,
+  QuotesTab,
+  ReceivablesTab,
+} from './office/DocumentsSection';
 
 interface OrdersViewProps {
   orders: Order[];
+  tables?: RestaurantTable[];
+  menuItems?: MenuItem[];
   operators: Operator[];
   settings: RestaurantSettings;
   activeOperator: Operator;
   currentShift: Shift | undefined;
   onSelectOrderForRegister: (order: Order) => void;
   onUpdateOrder: (updated: Order) => void;
+  onUpdateTable?: (table: RestaurantTable) => void;
   onCloseOrder: (order: Order) => void;
   onIssueStorno: (order: Order, reason: string, approvedBy?: string | null) => Order;
   onReopenInvoice: (
@@ -63,19 +84,22 @@ interface OrdersViewProps {
   ) => { creditNote: Order; draft: Order };
   onSyncFiscalQueue: (orderIds?: string[]) => Promise<{ synced: number; failed: number }>;
   onOpenReceipt: (order: Order) => void;
-  onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
+  onShowToast: (msg: string, type: 'success' | 'warning' | 'error' | 'info') => void;
 }
 
-type OrderTab = 'open' | 'held' | 'closed';
+type OrderTab = 'open' | 'held' | 'closed' | 'receivables' | 'consolidated' | 'quotes';
 
 export function OrdersView({
   orders,
+  tables = [],
+  menuItems = [],
   operators,
   settings,
   activeOperator,
   currentShift,
   onSelectOrderForRegister,
   onUpdateOrder,
+  onUpdateTable,
   onCloseOrder,
   onIssueStorno,
   onReopenInvoice,
@@ -164,6 +188,21 @@ export function OrdersView({
   const [xmlFileSuffix, setXmlFileSuffix] = useState('.xml');
   const [stationTicketOrder, setStationTicketOrder] = useState<Order | null>(null);
 
+  // eRačun package modal
+  const [eInvoiceOrder, setEInvoiceOrder] = useState<Order | null>(null);
+
+  // Orderman waiter tools state
+  const [scopeFilter, setScopeFilter] = useState<'all' | 'mine'>('all');
+  const [transfers, setTransfers] = useState<Record<string, PendingOrderTransfer>>(() =>
+    loadOrderTransfers()
+  );
+  const [moveTableOpen, setMoveTableOpen] = useState(false);
+  const [targetTableNumber, setTargetTableNumber] = useState<number | ''>('');
+  const [mergeModalOpen, setMergeModalOpen] = useState(false);
+  const [mergeSourceOrderId, setMergeSourceOrderId] = useState('');
+  const [handoffModalOpen, setHandoffModalOpen] = useState(false);
+  const [handoffTargetOpId, setHandoffTargetOpId] = useState('');
+
   // Filter orders by tab
   const tabFilteredOrders = useMemo(() => {
     return orders.filter((order) => {
@@ -210,7 +249,10 @@ export function OrdersView({
       // Payment status
       if (paymentStatusFilter !== 'all' && order.paymentStatus !== paymentStatusFilter) return false;
 
-      // Operator
+      // Operator scope ('mine' = Orderman Moja naročila)
+      if (scopeFilter === 'mine' && order.operatorId !== activeOperator.id) return false;
+
+      // Operator dropdown filter
       if (operatorFilter !== 'all' && order.operatorId !== operatorFilter) return false;
 
       return true;
@@ -221,8 +263,246 @@ export function OrdersView({
     typeFilter,
     serviceStatusFilter,
     paymentStatusFilter,
+    scopeFilter,
+    activeOperator.id,
     operatorFilter,
   ]);
+
+  const incomingTransfers = useMemo(() => {
+    const list: PendingOrderTransfer[] = Object.values(transfers);
+    return list.filter(
+      (t) =>
+        t.toOperatorId === activeOperator.id &&
+        orders.some(
+          (o) =>
+            o.id === t.orderId &&
+            o.serviceStatus !== 'closed' &&
+            o.serviceStatus !== 'canceled'
+        )
+    );
+  }, [transfers, activeOperator.id, orders]);
+
+  const handleAcceptTransfer = (tr: PendingOrderTransfer) => {
+    const target = orders.find((o) => o.id === tr.orderId);
+    if (!target) {
+      setTransfers(clearOrderTransfer(tr.orderId));
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const updated: Order = {
+      ...target,
+      operatorId: activeOperator.id,
+      operatorName: activeOperator.name,
+      timeline: [
+        ...target.timeline,
+        {
+          timestamp: nowIso,
+          description: `Prevzel/a naročilo od ${tr.fromOperatorName}`,
+          operatorName: activeOperator.name,
+        },
+      ],
+    };
+    onUpdateOrder(updated);
+    setTransfers(clearOrderTransfer(tr.orderId));
+    if (selectedOrder?.id === updated.id) setSelectedOrder(updated);
+    onShowToast(`Prevzeli ste naročilo ${target.orderNumber}.`, 'success');
+  };
+
+  const handleDeclineTransfer = (tr: PendingOrderTransfer) => {
+    setTransfers(clearOrderTransfer(tr.orderId));
+    onShowToast(`Predaja naročila preklicana.`, 'info');
+  };
+
+  const handleConfirmMoveTable = () => {
+    if (!selectedOrder || targetTableNumber === '') return;
+    const nextTableNum = Number(targetTableNumber);
+    if (!Number.isFinite(nextTableNum) || nextTableNum === selectedOrder.tableNumber) return;
+
+    const oldTableNum = selectedOrder.tableNumber;
+    const nowIso = new Date().toISOString();
+    const updatedOrder: Order = {
+      ...selectedOrder,
+      type: 'dine_in',
+      tableNumber: nextTableNum,
+      timeline: [
+        ...selectedOrder.timeline,
+        {
+          timestamp: nowIso,
+          description: `Zamenjava mize: ${oldTableNum ? `Miza ${oldTableNum}` : 'brez mize'} → Miza ${nextTableNum}`,
+          operatorName: activeOperator.name,
+        },
+      ],
+    };
+    onUpdateOrder(updatedOrder);
+
+    if (onUpdateTable) {
+      if (oldTableNum !== null) {
+        const oldTable = tables.find((t) => t.number === oldTableNum);
+        const otherOnOld = orders.find(
+          (o) =>
+            o.id !== selectedOrder.id &&
+            o.type === 'dine_in' &&
+            o.tableNumber === oldTableNum &&
+            o.serviceStatus !== 'closed' &&
+            o.serviceStatus !== 'canceled'
+        );
+        if (oldTable) {
+          onUpdateTable(
+            otherOnOld
+              ? { ...oldTable, currentOrderId: otherOnOld.id }
+              : {
+                  ...oldTable,
+                  status: 'available',
+                  currentOrderId: null,
+                  currentGuestCount: null,
+                  seatedAt: null,
+                }
+          );
+        }
+      }
+      const nextTable = tables.find((t) => t.number === nextTableNum);
+      if (nextTable) {
+        onUpdateTable({
+          ...nextTable,
+          status: 'seated',
+          currentOrderId: updatedOrder.id,
+          currentGuestCount: updatedOrder.guestCount,
+          seatedAt: nextTable.seatedAt || nowIso,
+        });
+      }
+    }
+
+    setSelectedOrder(updatedOrder);
+    setMoveTableOpen(false);
+    setTargetTableNumber('');
+    onShowToast(`Naročilo ${updatedOrder.orderNumber} prestavljeno na Mizo ${nextTableNum}.`, 'success');
+  };
+
+  const handleConfirmMergeOrder = () => {
+    if (!selectedOrder || !mergeSourceOrderId) return;
+    const source = orders.find((o) => o.id === mergeSourceOrderId);
+    if (!source || source.id === selectedOrder.id) return;
+
+    const nowIso = new Date().toISOString();
+    const movingLines = source.lines
+      .filter((l) => !l.voided)
+      .map((l) => ({
+        ...l,
+        id: `line-merge-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      }));
+
+    const mergedTarget: Order = {
+      ...selectedOrder,
+      guestCount: selectedOrder.guestCount + (source.guestCount || 0),
+      lines: [...selectedOrder.lines, ...movingLines],
+      timeline: [
+        ...selectedOrder.timeline,
+        {
+          timestamp: nowIso,
+          description: `Združeno z naročilom ${source.orderNumber}${source.tableNumber ? ` (M${source.tableNumber})` : ''}`,
+          operatorName: activeOperator.name,
+        },
+      ],
+    };
+
+    const closedSource: Order = {
+      ...source,
+      serviceStatus: 'canceled',
+      closedAt: nowIso,
+      lines: source.lines.map((l) =>
+        l.voided ? l : { ...l, voided: true, voidReason: `Združeno v ${selectedOrder.orderNumber}` }
+      ),
+      timeline: [
+        ...source.timeline,
+        {
+          timestamp: nowIso,
+          description: `Postavke združene v naročilo ${selectedOrder.orderNumber}`,
+          operatorName: activeOperator.name,
+        },
+      ],
+    };
+
+    onUpdateOrder(mergedTarget);
+    onUpdateOrder(closedSource);
+
+    if (onUpdateTable && source.type === 'dine_in' && source.tableNumber !== null) {
+      const srcTable = tables.find((t) => t.number === source.tableNumber);
+      if (srcTable && srcTable.currentOrderId === source.id) {
+        onUpdateTable({
+          ...srcTable,
+          status: 'available',
+          currentOrderId: null,
+          currentGuestCount: null,
+          seatedAt: null,
+        });
+      }
+    }
+
+    setSelectedOrder(mergedTarget);
+    setMergeModalOpen(false);
+    setMergeSourceOrderId('');
+    onShowToast(
+      `Naročilo ${source.orderNumber} združeno v ${mergedTarget.orderNumber}.`,
+      'success'
+    );
+  };
+
+  const handleConfirmHandoff = () => {
+    if (!selectedOrder || !handoffTargetOpId) return;
+    const toOp = operators.find((o) => o.id === handoffTargetOpId);
+    if (!toOp || toOp.id === activeOperator.id) return;
+
+    const next = requestOrderTransfer({
+      orderId: selectedOrder.id,
+      fromOperatorId: activeOperator.id,
+      fromOperatorName: activeOperator.name,
+      toOperatorId: toOp.id,
+      toOperatorName: toOp.name,
+    });
+    setTransfers(next);
+    setHandoffModalOpen(false);
+    setHandoffTargetOpId('');
+    onShowToast(
+      `Zahteva za predajo naročila ${selectedOrder.orderNumber} poslana osebi ${toOp.name}.`,
+      'success'
+    );
+  };
+
+  const handleSettleReceivable = (order: Order, method: 'cash' | 'card_demo') => {
+    const remaining = Math.max(0, order.totalDueCents - order.amountPaidCents);
+    if (remaining <= 0) return;
+    if (method === 'cash' && (!currentShift || currentShift.status !== 'open')) {
+      onShowToast('Plačilo z gotovino ni mogoče: nobena izmena ni odprta.', 'error');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const methodLabel = method === 'cash' ? 'Gotovina' : 'Kartica (demo)';
+    const updated: Order = {
+      ...order,
+      payments: [
+        ...order.payments,
+        {
+          id: `pay-${Date.now()}`,
+          timestamp: nowIso,
+          shiftId: currentShift?.id || order.shiftId || null,
+          method,
+          amountCents: remaining,
+          operatorId: activeOperator.id,
+          operatorName: activeOperator.name,
+        },
+      ],
+      timeline: [
+        ...order.timeline,
+        {
+          timestamp: nowIso,
+          description: `Poravnana terjatev: ${methodLabel} ${formatCents(remaining)}`,
+          operatorName: activeOperator.name,
+        },
+      ],
+    };
+    onUpdateOrder(updated);
+    onShowToast(`Terjatev ${order.orderNumber} poravnana (${methodLabel}).`, 'success');
+  };
 
   // Paginated slice
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / rowsPerPage));
@@ -749,8 +1029,37 @@ export function OrdersView({
           </p>
         </div>
 
-        {/* View mode toggle: Standard Table vs Kitchen Preparation List */}
-        <div className="flex items-center gap-2">
+        {/* View mode toggle: Moja naročila + Kitchen Preparation List */}
+        <div className="flex flex-wrap items-center gap-2">
+          {(activeTab === 'open' || activeTab === 'held') && (
+            <div className="inline-flex rounded-md border border-[#DEDFD8] bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeFilter('all');
+                  setCurrentPage(1);
+                }}
+                className={`h-[34px] px-3 rounded text-[12px] font-semibold transition-colors ${
+                  scopeFilter === 'all' ? 'bg-[#282824] text-white' : 'text-[#63635D] hover:text-[#282824]'
+                }`}
+              >
+                Vsa naročila
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setScopeFilter('mine');
+                  setCurrentPage(1);
+                }}
+                className={`h-[34px] px-3 rounded text-[12px] font-semibold transition-colors ${
+                  scopeFilter === 'mine' ? 'bg-[#3D580B] text-white' : 'text-[#63635D] hover:text-[#282824]'
+                }`}
+              >
+                Moja ({activeOperator.name})
+              </button>
+            </div>
+          )}
+
           {activeTab === 'open' && (
             <button
               onClick={() => setShowPrepList(!showPrepList)}
@@ -766,6 +1075,52 @@ export function OrdersView({
           )}
         </div>
       </div>
+
+      {/* Incoming Waiter Handoffs Banner (Orderman 4.16–4.18) */}
+      {incomingTransfers.length > 0 && (
+        <div className="mt-4 p-3.5 rounded-lg bg-[#EDF3E4] border border-[#3D580B]/30 flex flex-col gap-2.5">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#3D580B]">
+            <UserCheck className="w-4 h-4" />
+            <span>Čakajoča predaja naročil za {activeOperator.name}</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {incomingTransfers.map((tr) => {
+              const ord = orders.find((o) => o.id === tr.orderId);
+              if (!ord) return null;
+              return (
+                <div
+                  key={tr.orderId}
+                  className="bg-white border border-[#DEDFD8] rounded-md px-3 py-2 flex items-center gap-3 text-[12px]"
+                >
+                  <div>
+                    <span className="font-bold text-[#282824]">{ord.orderNumber}</span>{' '}
+                    <span className="text-[#63635D]">
+                      ({ord.type === 'dine_in' ? `Miza ${ord.tableNumber}` : 'Za s seboj'}) · od{' '}
+                      {tr.fromOperatorName}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleAcceptTransfer(tr)}
+                      className="h-[30px] px-2.5 rounded bg-[#3D580B] text-white font-semibold hover:bg-[#314609]"
+                    >
+                      Prevzemi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeclineTransfer(tr)}
+                      className="h-[30px] px-2 rounded border border-[#DEDFD8] text-[#63635D] hover:bg-[#F7F6F3]"
+                    >
+                      Zavrni
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Offline Fiscalization Queue Banner */}
       {pendingFiscalOrders.length > 0 && (
@@ -917,14 +1272,14 @@ export function OrdersView({
         </div>
       )}
 
-      {/* Tabs: Open / Held / Closed */}
-      <div className="flex items-center gap-2 my-4 border-b border-[#DEDFD8]">
+      {/* Tabs: Open / Held / Closed / Office Documents */}
+      <div className="flex items-center gap-1.5 my-4 border-b border-[#DEDFD8] overflow-x-auto">
         <button
           onClick={() => {
             setActiveTab('open');
             setCurrentPage(1);
           }}
-          className={`h-[40px] px-4 font-semibold text-[14px] border-b-2 transition-colors -mb-[1px] ${
+          className={`h-[40px] px-3.5 font-semibold text-[13px] border-b-2 transition-colors -mb-[1px] whitespace-nowrap shrink-0 ${
             activeTab === 'open'
               ? 'border-[#3D580B] text-[#3D580B]'
               : 'border-transparent text-[#63635D] hover:text-[#282824]'
@@ -945,7 +1300,7 @@ export function OrdersView({
             setActiveTab('held');
             setCurrentPage(1);
           }}
-          className={`h-[40px] px-4 font-semibold text-[14px] border-b-2 transition-colors -mb-[1px] ${
+          className={`h-[40px] px-3.5 font-semibold text-[13px] border-b-2 transition-colors -mb-[1px] whitespace-nowrap shrink-0 ${
             activeTab === 'held'
               ? 'border-[#3D580B] text-[#3D580B]'
               : 'border-transparent text-[#63635D] hover:text-[#282824]'
@@ -959,7 +1314,7 @@ export function OrdersView({
             setActiveTab('closed');
             setCurrentPage(1);
           }}
-          className={`h-[40px] px-4 font-semibold text-[14px] border-b-2 transition-colors -mb-[1px] ${
+          className={`h-[40px] px-3.5 font-semibold text-[13px] border-b-2 transition-colors -mb-[1px] whitespace-nowrap shrink-0 ${
             activeTab === 'closed'
               ? 'border-[#3D580B] text-[#3D580B]'
               : 'border-transparent text-[#63635D] hover:text-[#282824]'
@@ -969,8 +1324,72 @@ export function OrdersView({
           {orders.filter((o) => o.serviceStatus === 'closed' || o.serviceStatus === 'canceled').length}
           )
         </button>
+
+        <button
+          onClick={() => setActiveTab('receivables')}
+          className={`h-[40px] px-3.5 font-semibold text-[13px] border-b-2 transition-colors -mb-[1px] whitespace-nowrap shrink-0 ${
+            activeTab === 'receivables'
+              ? 'border-[#3D580B] text-[#3D580B]'
+              : 'border-transparent text-[#63635D] hover:text-[#282824]'
+          }`}
+        >
+          Terjatve / Naročilnice (
+          {orders.filter(
+            (o) =>
+              o.serviceStatus === 'closed' &&
+              o.documentType !== 'credit_note' &&
+              o.amountPaidCents < o.totalDueCents
+          ).length}
+          )
+        </button>
+
+        <button
+          onClick={() => setActiveTab('consolidated')}
+          className={`h-[40px] px-3.5 font-semibold text-[13px] border-b-2 transition-colors -mb-[1px] whitespace-nowrap shrink-0 ${
+            activeTab === 'consolidated'
+              ? 'border-[#3D580B] text-[#3D580B]'
+              : 'border-transparent text-[#63635D] hover:text-[#282824]'
+          }`}
+        >
+          Zbirni računi (
+          {orders.filter(
+            (o) =>
+              o.settlementKind === 'delivery_note' &&
+              o.serviceStatus !== 'canceled' &&
+              o.documentType !== 'credit_note'
+          ).length}
+          )
+        </button>
+
+        <button
+          onClick={() => setActiveTab('quotes')}
+          className={`h-[40px] px-3.5 font-semibold text-[13px] border-b-2 transition-colors -mb-[1px] whitespace-nowrap shrink-0 ${
+            activeTab === 'quotes'
+              ? 'border-[#3D580B] text-[#3D580B]'
+              : 'border-transparent text-[#63635D] hover:text-[#282824]'
+          }`}
+        >
+          Ponudbe / Predračuni
+        </button>
       </div>
 
+      {activeTab === 'receivables' ? (
+        <ReceivablesTab
+          orders={orders}
+          onSettleOrder={handleSettleReceivable}
+          onOpenReceipt={handleOpenReceiptFromHistory}
+        />
+      ) : activeTab === 'consolidated' ? (
+        <ConsolidatedBillingTab
+          orders={orders}
+          menuItems={menuItems}
+          settings={settings}
+          onShowToast={onShowToast}
+        />
+      ) : activeTab === 'quotes' ? (
+        <QuotesTab settings={settings} onShowToast={onShowToast} />
+      ) : (
+        <>
       {/* Filter Toolbar */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5 mb-4">
         {/* Search */}
@@ -1172,6 +1591,8 @@ export function OrdersView({
           </div>
         </div>
       </div>
+        </>
+      )}
 
       {/* Order Detail Modal / Side Panel */}
       {selectedOrder && (
@@ -1451,6 +1872,61 @@ export function OrdersView({
                         </button>
                       )}
 
+                    {/* Orderman Waiter Tools on Active Orders */}
+                    {selectedOrder.serviceStatus !== 'closed' &&
+                      selectedOrder.serviceStatus !== 'canceled' && (
+                        <>
+                          {tables.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setTargetTableNumber('');
+                                setMoveTableOpen(true);
+                              }}
+                              className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
+                            >
+                              <ArrowRightLeft className="w-4 h-4 text-[#3D580B]" />
+                              Zamenjava mize
+                            </button>
+                          )}
+
+                          {orders.some(
+                            (o) =>
+                              o.id !== selectedOrder.id &&
+                              o.serviceStatus !== 'closed' &&
+                              o.serviceStatus !== 'canceled'
+                          ) && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setMergeSourceOrderId('');
+                                setMergeModalOpen(true);
+                              }}
+                              className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
+                            >
+                              <GitMerge className="w-4 h-4 text-[#3D580B]" />
+                              Združi naročili
+                            </button>
+                          )}
+
+                          {operators.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHandoffTargetOpId('');
+                                setHandoffModalOpen(true);
+                              }}
+                              className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
+                            >
+                              <UserCheck className="w-4 h-4 text-[#3D580B]" />
+                              {transfers[selectedOrder.id]
+                                ? `Predaja v teku → ${transfers[selectedOrder.id].toOperatorName}`
+                                : 'Predaj naročilo natakarju'}
+                            </button>
+                          )}
+                        </>
+                      )}
+
                     {/* Print Receipt */}
                     <button
                       onClick={() => handleOpenReceiptFromHistory(selectedOrder)}
@@ -1478,13 +1954,36 @@ export function OrdersView({
                       Predogled XML ({fiscalPreset.shortLabel})
                     </button>
 
-                    {/* UBL 2.1 / Fiskalizacija 2.0 e-Račun */}
+                    {/* Pripravi eRačun paket (Advantik v3.1 + Proračunski uporabnik) */}
+                    {(() => {
+                      const cMeta = getCustomerEInvoiceMeta(selectedOrder.customerId);
+                      const isBudget = Boolean(cMeta?.isBudgetUser);
+                      const isEInvoicePreferred = Boolean(
+                        isBudget || cMeta?.receivesEInvoice || selectedOrder.isB2bInvoice
+                      );
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setEInvoiceOrder(selectedOrder)}
+                          className={`h-[40px] rounded-md text-[13px] font-semibold transition-colors flex items-center justify-center gap-2 ${
+                            isEInvoicePreferred
+                              ? 'bg-[#EDF3E4] border border-[#3D580B] text-[#3D580B] hover:bg-[#e1ecd1]'
+                              : 'border border-[#DEDFD8] bg-white text-[#282824] hover:bg-[#ecebe6]'
+                          }`}
+                        >
+                          <FileSpreadsheet className="w-4 h-4 text-[#3D580B]" />
+                          {isBudget ? 'Pripravi eRačun (Proračunski)' : 'Pripravi eRačun'}
+                        </button>
+                      );
+                    })()}
+
+                    {/* Quick UBL 2.1 XML preview */}
                     <button
                       onClick={() => handleOpenUblExport(selectedOrder)}
-                      className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
+                      className="h-[36px] rounded-md border border-[#DEDFD8] bg-white text-[12px] font-medium text-[#63635D] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
                     >
-                      <FileSpreadsheet className="w-4 h-4 text-[#3D580B]" />
-                      e-Račun (UBL 2.1 XML)
+                      <FileCode2 className="w-3.5 h-3.5" />
+                      Hitri predogled UBL 2.1 XML
                     </button>
 
                     {/* Record Refund */}
@@ -1964,6 +2463,200 @@ export function OrdersView({
         settings={settings}
         onClose={() => setStationTicketOrder(null)}
       />
+
+      <EInvoicePackageModal
+        isOpen={eInvoiceOrder !== null}
+        order={eInvoiceOrder}
+        settings={settings}
+        menuItems={menuItems}
+        onClose={() => setEInvoiceOrder(null)}
+        onShowToast={onShowToast}
+      />
+
+      {/* Move Table Modal (Orderman 4.17) */}
+      {moveTableOpen && selectedOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[17px] text-[#282824]">
+                Zamenjava mize ({selectedOrder.orderNumber})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMoveTableOpen(false)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[13px] text-[#63635D]">
+              Trenutno:{' '}
+              <strong className="text-[#282824]">
+                {selectedOrder.tableNumber ? `Miza ${selectedOrder.tableNumber}` : 'Za s seboj'}
+              </strong>
+              . Izberite ciljno prosto mizo:
+            </p>
+            <select
+              value={targetTableNumber}
+              onChange={(e) => setTargetTableNumber(e.target.value ? Number(e.target.value) : '')}
+              className="h-[42px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[13px]"
+            >
+              <option value="">Izberite mizo…</option>
+              {tables
+                .filter((t) => t.number !== selectedOrder.tableNumber)
+                .map((t) => (
+                  <option key={t.id} value={t.number}>
+                    Miza {t.number} ({t.status === 'available' ? 'prosta' : 'zasedena'} · {t.capacity} sed.)
+                  </option>
+                ))}
+            </select>
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMoveTableOpen(false)}
+                className="h-[38px] px-4 rounded-md border border-[#DEDFD8] text-[13px]"
+              >
+                Prekliči
+              </button>
+              <button
+                type="button"
+                disabled={targetTableNumber === ''}
+                onClick={handleConfirmMoveTable}
+                className="h-[38px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] disabled:opacity-40"
+              >
+                Prestavi na mizo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Merge Orders Modal (Orderman 4.18) */}
+      {mergeModalOpen && selectedOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[17px] text-[#282824]">
+                Združi naročili v {selectedOrder.orderNumber}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setMergeModalOpen(false)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[13px] text-[#63635D]">
+              Izberite odprto naročilo, katerega postavke želite priključiti k temu naročilu:
+            </p>
+            <select
+              value={mergeSourceOrderId}
+              onChange={(e) => setMergeSourceOrderId(e.target.value)}
+              className="h-[42px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[13px]"
+            >
+              <option value="">Izberite naročilo…</option>
+              {orders
+                .filter(
+                  (o) =>
+                    o.id !== selectedOrder.id &&
+                    o.serviceStatus !== 'closed' &&
+                    o.serviceStatus !== 'canceled'
+                )
+                .map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.orderNumber} · {o.type === 'dine_in' ? `Miza ${o.tableNumber}` : 'Za s seboj'} ·{' '}
+                    {formatCents(o.totalDueCents)}
+                  </option>
+                ))}
+            </select>
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setMergeModalOpen(false)}
+                className="h-[38px] px-4 rounded-md border border-[#DEDFD8] text-[13px]"
+              >
+                Prekliči
+              </button>
+              <button
+                type="button"
+                disabled={!mergeSourceOrderId}
+                onClick={handleConfirmMergeOrder}
+                className="h-[38px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] disabled:opacity-40"
+              >
+                Združi postavke
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Waiter Handoff Modal (Orderman 4.16) */}
+      {handoffModalOpen && selectedOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[17px] text-[#282824]">
+                Predaj naročilo {selectedOrder.orderNumber}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setHandoffModalOpen(false)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[13px] text-[#63635D]">
+              Izberite natakarja, ki naj prevzame to naročilo:
+            </p>
+            <select
+              value={handoffTargetOpId}
+              onChange={(e) => setHandoffTargetOpId(e.target.value)}
+              className="h-[42px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[13px]"
+            >
+              <option value="">Izberite operaterja…</option>
+              {operators
+                .filter((op) => op.id !== activeOperator.id)
+                .map((op) => (
+                  <option key={op.id} value={op.id}>
+                    {op.name} ({op.role === 'manager' ? 'Vodja' : op.role === 'cashier' ? 'Blagajnik' : 'Natakar'})
+                  </option>
+                ))}
+            </select>
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              {transfers[selectedOrder.id] && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTransfers(clearOrderTransfer(selectedOrder.id));
+                    setHandoffModalOpen(false);
+                    onShowToast('Predaja preklicana.', 'info');
+                  }}
+                  className="h-[38px] px-3 rounded-md border border-[#AD3030]/40 text-[#AD3030] text-[13px] mr-auto"
+                >
+                  Prekliči predajo
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setHandoffModalOpen(false)}
+                className="h-[38px] px-4 rounded-md border border-[#DEDFD8] text-[13px]"
+              >
+                Zapri
+              </button>
+              <button
+                type="button"
+                disabled={!handoffTargetOpId}
+                onClick={handleConfirmHandoff}
+                className="h-[38px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] disabled:opacity-40"
+              >
+                Pošlji predajo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -10,10 +10,12 @@ import {
 } from '../lib/fiscal';
 import { requestFiscalXmlPreview } from '../lib/fiscalClient';
 import { buildUbl21InvoiceXml } from '../lib/ublInvoice';
-import { Printer, X, Lock, CloudOff, CheckCircle2, FileCode2, FileSpreadsheet } from 'lucide-react';
+import { Printer, X, Lock, CloudOff, CheckCircle2, FileCode2, FileSpreadsheet, PackageCheck } from 'lucide-react';
 import { OrderTotals } from './OrderTotals';
 import { ReceiptQrCode } from './ReceiptQrCode';
 import { FiscalXmlModal } from './FiscalXmlModal';
+import { getCustomerEInvoiceMeta } from '../lib/eInvoiceStore';
+import { EInvoicePackageModal } from './office/EInvoicePackageModal';
 
 interface ReceiptModalProps {
   order: Order | null;
@@ -21,6 +23,7 @@ interface ReceiptModalProps {
   settings: RestaurantSettings;
   isOpen: boolean;
   onClose: () => void;
+  onShowToast?: (msg: string, type: 'success' | 'warning' | 'error' | 'info') => void;
 }
 
 const HR_PAYMENT_LABEL: Record<'G' | 'K' | 'T' | 'O', string> = {
@@ -30,7 +33,7 @@ const HR_PAYMENT_LABEL: Record<'G' | 'K' | 'T' | 'O', string> = {
   O: 'O — Ostalo / deljeno',
 };
 
-export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: ReceiptModalProps) {
+export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onShowToast }: ReceiptModalProps) {
   const [xmlOpen, setXmlOpen] = useState(false);
   const [xmlLoading, setXmlLoading] = useState(false);
   const [xmlError, setXmlError] = useState<string | null>(null);
@@ -39,8 +42,11 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
   const [xmlTitlePrefix, setXmlTitlePrefix] = useState('SOAP XML');
   const [xmlFileSuffix, setXmlFileSuffix] = useState('.xml');
   const [format, setFormat] = useState<'thermal' | 'a4'>('thermal');
+  const [eInvoiceOpen, setEInvoiceOpen] = useState(false);
 
   if (!isOpen || !order) return null;
+
+  const buyerMeta = getCustomerEInvoiceMeta(order.customerId);
 
   const handlePrint = () => {
     window.print();
@@ -176,7 +182,20 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
               title="Predogled in izvoz e-Računa (UBL 2.1 / Fiskalizacija 2.0)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5 text-[#3D580B]" />
-              e-Račun
+              UBL XML
+            </button>
+            <button
+              type="button"
+              onClick={() => setEInvoiceOpen(true)}
+              className={`h-[36px] px-2.5 rounded-md border text-[12px] font-semibold flex items-center gap-1 transition-colors ${
+                buyerMeta?.isBudgetUser || buyerMeta?.receivesEInvoice || order.isB2bInvoice
+                  ? 'border-[#3D580B] bg-[#EDF3E4] text-[#3D580B] hover:bg-[#e1ecd1]'
+                  : 'border-[#DEDFD8] bg-white text-[#282824] hover:bg-[#ecebe6]'
+              }`}
+              title="Celovit paket eRačuna (PDF + e-SLOG 2.0 / UBL 2.1 + ovojnica + UPN QR)"
+            >
+              <PackageCheck className="w-3.5 h-3.5 text-[#3D580B]" />
+              {buyerMeta?.isBudgetUser ? 'eRačun (Proračunski)' : 'eRačun paket'}
             </button>
             <button
               onClick={handlePrint}
@@ -250,9 +269,21 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
                         {country === 'HR' ? 'OIB' : 'ID za DDV'}: {order.buyerTaxId}
                       </div>
                     )}
+                    {buyerMeta?.invoiceNote && (
+                      <div className="text-[11px] text-[#3D580B] mt-1">
+                        Opomba: {buyerMeta.invoiceNote}
+                      </div>
+                    )}
                   </>
                 ) : (
-                  <div>{order.customerName || 'Končni potrošnik'}</div>
+                  <>
+                    <div>{order.customerName || 'Končni potrošnik'}</div>
+                    {buyerMeta?.invoiceNote && (
+                      <div className="text-[11px] text-[#3D580B] mt-1">
+                        Opomba: {buyerMeta.invoiceNote}
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
               <div className="text-right">
@@ -491,6 +522,9 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
                     {country === 'HR' ? 'OIB kupca:' : 'ID za DDV:'} {order.buyerTaxId}
                   </div>
                 )}
+                {buyerMeta?.invoiceNote && (
+                  <div className="text-[#3D580B] pt-0.5">Opomba: {buyerMeta.invoiceNote}</div>
+                )}
               </div>
             )}
             <div className="flex justify-between">
@@ -688,6 +722,15 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
         loading={xmlLoading}
         error={xmlError}
         fileName={`${fullFiscalNumber}${xmlFileSuffix}`}
+      />
+
+      <EInvoicePackageModal
+        isOpen={eInvoiceOpen}
+        onClose={() => setEInvoiceOpen(false)}
+        order={order}
+        settings={settings}
+        menuItems={menuItems}
+        onShowToast={onShowToast || (() => {})}
       />
     </div>
   );

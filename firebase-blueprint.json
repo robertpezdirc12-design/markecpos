@@ -82,6 +82,7 @@
         "correctedFromOrderId": { "type": "string", "maxLength": 128 },
         "correctedFromOrderNumber": { "type": "string", "maxLength": 80 },
         "recipientNote": { "type": "string", "maxLength": 240 },
+        "purchaseOrderNumber": { "type": "string", "maxLength": 64 },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "id", "orderNumber", "serviceStatus", "paymentStatus", "openedAt", "updatedAt"]
@@ -211,6 +212,42 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["ownerId", "id", "operatorId", "operatorName", "clockIn", "state", "updatedAt"]
+    },
+    "WorkTimeEntry": {
+      "title": "WorkTimeEntry",
+      "description": "Manual work-time ledger entry (vacation, absence, hours adjustment, overtime payout).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "operatorId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "operatorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "type": {
+          "type": "string",
+          "enum": ["vacation_use", "absence", "hours_set", "hours_correction", "vacation_grant", "vacation_offset", "overtime_payout"]
+        },
+        "minutes": { "type": "number" },
+        "absenceKind": { "type": "string", "maxLength": 32 },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 120 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "id", "operatorId", "operatorName", "date", "type", "minutes", "updatedAt"]
+    },
+    "FiscalVaultRecord": {
+      "title": "FiscalVaultRecord",
+      "description": "Encrypted fiscal certificate vault record scoped per authenticated owner.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "number" },
+        "iv": { "type": "string" },
+        "tag": { "type": "string" },
+        "ciphertext": { "type": "string" },
+        "metadata": { "type": "object" }
+      },
+      "required": ["version", "iv", "tag", "ciphertext", "metadata"]
     }
   },
   "firestore": {
@@ -265,6 +302,14 @@
     "/workspaces/{ownerId}/attendance/{recordId}": {
       "schema": { "$ref": "#/entities/AttendanceRecord" },
       "description": "Employee attendance records (ZEPDSV-A)."
+    },
+    "/workspaces/{ownerId}/workTimeEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/WorkTimeEntry" },
+      "description": "Work-time ledger entries (vacation, absence, corrections, overtime payouts)."
+    },
+    "/fiscalVault/{uid}": {
+      "schema": { "$ref": "#/entities/FiscalVaultRecord" },
+      "description": "Encrypted fiscal certificate vault record per user."
     }
   }
 }

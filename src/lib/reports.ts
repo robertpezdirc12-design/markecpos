@@ -6,6 +6,7 @@ import {
   Shift,
 } from '../types';
 import { addDaysKey, dateKey, daysSince2025, formatDateShort } from './time';
+import { loadArticleMetaMap } from './articleMetaStore';
 
 export interface HourlyBucket {
   hour: number;
@@ -305,17 +306,20 @@ export function computePeriodReport(
       }
 
       const lineNet = Math.max(0, l.lineTotalCents - l.lineDiscountCents);
-      const existingItem = itemStatsMap.get(l.menuItemId);
-      if (existingItem) {
-        existingItem.quantity += l.quantity;
-        existingItem.netCents += lineNet;
-      } else {
-        itemStatsMap.set(l.menuItemId, {
-          menuItemId: l.menuItemId,
-          name: l.nameSnapshot,
-          quantity: l.quantity,
-          netCents: lineNet,
-        });
+      const articleMetaMap = loadArticleMetaMap();
+      if (!articleMetaMap[l.menuItemId]?.hideInRegisterSales) {
+        const existingItem = itemStatsMap.get(l.menuItemId);
+        if (existingItem) {
+          existingItem.quantity += l.quantity;
+          existingItem.netCents += lineNet;
+        } else {
+          itemStatsMap.set(l.menuItemId, {
+            menuItemId: l.menuItemId,
+            name: l.nameSnapshot,
+            quantity: l.quantity,
+            netCents: lineNet,
+          });
+        }
       }
 
       const menuItem = menuMap.get(l.menuItemId);

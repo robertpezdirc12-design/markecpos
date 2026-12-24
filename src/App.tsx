@@ -6,6 +6,7 @@ import {
   MenuItem,
   Order,
   OrderLine,
+  RestaurantTable,
   Route,
   StockChange,
 } from './types';
@@ -863,12 +864,15 @@ export function App() {
           {route.nav === 'orders' && (
             <OrdersView
               orders={orders}
+              tables={tables}
+              menuItems={menuItems}
               operators={operators}
               settings={settings}
               activeOperator={activeOperator}
               currentShift={currentShift}
               onSelectOrderForRegister={handleSelectOrderForRegister}
               onUpdateOrder={handleOrderUpdateFromList}
+              onUpdateTable={(t: RestaurantTable) => saveTable(t)}
               onCloseOrder={handleCloseOrder}
               onIssueStorno={(ord, reason, approvedBy) =>
                 issueStornoCreditNote(ord, reason, approvedBy)
@@ -976,6 +980,7 @@ export function App() {
             <CustomersView
               customers={customers}
               orders={orders}
+              deliveryNotes={deliveryNotes}
               onSaveCustomer={(c) => saveCustomer(c)}
               onStartOrderForCustomer={handleStartOrderForCustomer}
               onViewOrderDetail={(ord) => setReceiptOrder(ord)}
@@ -993,7 +998,9 @@ export function App() {
                   menuItems={menuItems}
                   categories={categories}
                   settings={settings}
+                  deliveryNotes={deliveryNotes}
                   initialZOpen={Boolean(route.zReportToday)}
+                  onShowToast={showToast}
                 />
               </Suspense>
             ) : (
@@ -1072,6 +1079,7 @@ export function App() {
         menuItems={menuItems}
         settings={settings}
         onClose={() => setReceiptOrder(null)}
+        onShowToast={showToast}
       />
 
       <AttendanceModal

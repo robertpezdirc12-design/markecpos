@@ -4,6 +4,7 @@ import {
   Category,
   ModifierGroup,
   RecipeIngredient,
+  RestaurantSettings,
   Station,
   DEFAULT_STATION_BY_CATEGORY,
   StockChange,
@@ -36,12 +37,36 @@ import {
   List,
   Trash2,
   Sparkles,
+  Printer,
+  Zap,
+  Gift,
+  History,
+  AlertTriangle,
+  Tag,
 } from 'lucide-react';
+import {
+  ArticleMeta,
+  BUTTON_COLOR_SWATCHES,
+  CategoryMeta,
+  PriceHistoryEntry,
+  appendPriceHistory,
+  checkArticleNamingWarnings,
+  loadArticleMetaMap,
+  loadCategoryMetaMap,
+  loadPriceHistory,
+  setArticleMeta,
+  setCategoryMeta,
+} from '../lib/articleMetaStore';
+import { QuickShortcutsPanel } from './menu/QuickShortcutsPanel';
+import { GiftVouchersPanel } from './menu/GiftVouchersPanel';
+import { MenuPrintModal } from './menu/MenuPrintModal';
+import { PriceListsPanel } from './menu/PriceListsPanel';
 
 interface MenuViewProps {
   menuItems: MenuItem[];
   categories: Category[];
   modifierGroups: ModifierGroup[];
+  settings?: RestaurantSettings;
   onSaveMenuItem: (item: MenuItem) => void;
   onSaveCategory: (category: Category) => void;
   onSaveCategoriesBatch: (categories: Category[]) => void;
@@ -59,6 +84,7 @@ export function MenuView({
   menuItems,
   categories,
   modifierGroups,
+  settings,
   onSaveMenuItem,
   onSaveCategory,
   onSaveCategoriesBatch,
@@ -67,9 +93,13 @@ export function MenuView({
   onApplyStockChanges,
   onShowToast,
 }: MenuViewProps) {
-  // Top-level tab: Menu Items vs Modifier Groups
-  const [activeTab, setActiveTab] = useState<'items' | 'modifiers'>('items');
+  // Top-level tab: Menu Items / Modifier Groups / Quick Shortcuts / Gift Vouchers / Price Lists
+  const [activeTab, setActiveTab] = useState<'items' | 'modifiers' | 'shortcuts' | 'vouchers' | 'pricelists'>('items');
   const [itemsViewMode, setItemsViewMode] = useState<'table' | 'grid'>('table');
+  const [articleMetaMap, setArticleMetaMap] = useState<Record<string, ArticleMeta>>(() => loadArticleMetaMap());
+  const [categoryMetaMap, setCategoryMetaMap] = useState<Record<string, CategoryMeta>>(() => loadCategoryMetaMap());
+  const [priceHistory, setPriceHistory] = useState<PriceHistoryEntry[]>(() => loadPriceHistory());
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   // Selected category in sidebar (or 'all')
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -99,6 +129,16 @@ export function MenuView({
   const [formRecipeIngredients, setFormRecipeIngredients] = useState<RecipeIngredient[]>([]);
   const [stockError, setStockError] = useState('');
 
+  // Advantik extended article meta fields
+  const [formShortLabel, setFormShortLabel] = useState('');
+  const [formButtonColor, setFormButtonColor] = useState('');
+  const [formMaxDiscount, setFormMaxDiscount] = useState('');
+  const [formAllowDecimal, setFormAllowDecimal] = useState(false);
+  const [formFreeHidden, setFormFreeHidden] = useState(false);
+  const [formPriceAtSale, setFormPriceAtSale] = useState(false);
+  const [formInputVat, setFormInputVat] = useState<string>('');
+  const [formHideInSales, setFormHideInSales] = useState(false);
+
   // Photo picker state
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const [pickerImage, setPickerImage] = useState<string | null>(null);
@@ -108,6 +148,9 @@ export function MenuView({
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [catNameInput, setCatNameInput] = useState('');
+  const [catParentInput, setCatParentInput] = useState<string>('');
+  const [catColorInput, setCatColorInput] = useState<string>('');
+  const [catTempRemovedInput, setCatTempRemovedInput] = useState(false);
 
   // Modifier Group Modal State
   const [editingGroup, setEditingGroup] = useState<ModifierGroup | null>(null);
@@ -187,6 +230,19 @@ export function MenuView({
           ? item.recipeIngredients.map((r) => ({ ...r }))
           : []
       );
+      const m = articleMetaMap[item.id] || {};
+      setFormShortLabel(m.shortButtonLabel || '');
+      setFormButtonColor(m.buttonColor || '');
+      setFormMaxDiscount(
+        m.maxDiscountPercent !== undefined && m.maxDiscountPercent !== null
+          ? String(m.maxDiscountPercent)
+          : ''
+      );
+      setFormAllowDecimal(Boolean(m.allowDecimalQty));
+      setFormFreeHidden(Boolean(m.freeHiddenOnReceipt));
+      setFormPriceAtSale(Boolean(m.priceAtSale));
+      setFormInputVat(m.inputVatRate !== undefined ? String(m.inputVatRate) : '');
+      setFormHideInSales(Boolean(m.hideInRegisterSales));
     } else {
       const cat = selectedCategory !== 'all' ? selectedCategory : 'mains';
       setEditingItem(null);
@@ -207,6 +263,14 @@ export function MenuView({
       setFormLowStockAt('4');
       setFormStockUnit('kos');
       setFormRecipeIngredients([]);
+      setFormShortLabel('');
+      setFormButtonColor('');
+      setFormMaxDiscount('');
+      setFormAllowDecimal(false);
+      setFormFreeHidden(false);
+      setFormPriceAtSale(false);
+      setFormInputVat('');
+      setFormHideInSales(false);
     }
     setIsItemModalOpen(true);
   };
@@ -271,6 +335,47 @@ export function MenuView({
     };
 
     onSaveMenuItem(itemToSave);
+
+    // Save Advantik extended metadata locally (included in JSON backup)
+    const parsedMaxDisc =
+      formMaxDiscount.trim() === ''
+        ? null
+        : Math.max(0, Math.min(100, Number.parseFloat(formMaxDiscount.replace(',', '.')) || 0));
+    const parsedInputVat =
+      formInputVat === '0'
+        ? 0
+        : formInputVat === '5'
+        ? 5
+        : formInputVat === '9.5'
+        ? 9.5
+        : formInputVat === '22'
+        ? 22
+        : undefined;
+    const nextMeta = setArticleMeta(itemId, {
+      shortButtonLabel: formShortLabel.trim() || undefined,
+      buttonColor: formButtonColor || undefined,
+      maxDiscountPercent: parsedMaxDisc,
+      allowDecimalQty: formAllowDecimal || undefined,
+      freeHiddenOnReceipt: formFreeHidden || undefined,
+      priceAtSale: formPriceAtSale || undefined,
+      inputVatRate: parsedInputVat,
+      hideInRegisterSales: formHideInSales || undefined,
+    });
+    setArticleMetaMap(nextMeta);
+
+    // Track price change history automatically
+    if (editingItem && editingItem.priceCents !== parsedCents) {
+      const nextHist = appendPriceHistory({
+        itemId,
+        itemName: itemToSave.name,
+        oldPriceCents: editingItem.priceCents,
+        newPriceCents: parsedCents,
+        changedAt: new Date().toISOString(),
+        note: 'Urejeno v jedilniku',
+      });
+      setPriceHistory(nextHist);
+    }
+
     if (editingItem && formTrackStock && onHand !== prevOnHand) {
       onApplyStockChanges([
         {
@@ -283,6 +388,84 @@ export function MenuView({
     }
     setIsItemModalOpen(false);
     onShowToast(`Shranjeno: ${itemToSave.name}`, 'success');
+  };
+
+  const handleCreateValueBasedFoodItem = () => {
+    const exists = menuItems.find(
+      (m) => !m.archived && m.name.trim().toLowerCase() === 'hrana zneskovno v eur'
+    );
+    if (exists) {
+      onShowToast('Artikel »Hrana zneskovno v EUR« že obstaja.', 'info');
+      return;
+    }
+    const item: MenuItem = {
+      id: `raw-food-eur-${Date.now()}`,
+      code: 'HRN-EUR',
+      name: 'Hrana zneskovno v EUR',
+      category: 'stock_raw',
+      description: 'Zneskovno vodenje hrane po nabavni vrednosti dobavnic (Advantik 1.4.2).',
+      priceCents: 100,
+      taxCategory: 'reduced',
+      station: 'cold',
+      available: false,
+      archived: false,
+      ingredientsAllergens: '',
+      modifierGroupIds: [],
+      image: null,
+      imageAlt: '',
+      trackStock: true,
+      stockOnHand: 0,
+      parLevel: 500,
+      lowStockAt: 50,
+      autoEightySixed: false,
+      stockUnit: 'EUR',
+      recipeIngredients: [],
+    };
+    onSaveMenuItem(item);
+    onShowToast('Dodan nabavni artikel »Hrana zneskovno v EUR«.', 'success');
+  };
+
+  const handleOpenCategoryModal = (cat?: Category) => {
+    if (cat) {
+      const meta = categoryMetaMap[cat.id] || {};
+      setEditingCategory(cat);
+      setCatNameInput(cat.name);
+      setCatParentInput(meta.parentId || '');
+      setCatColorInput(meta.color || '');
+      setCatTempRemovedInput(Boolean(meta.tempRemoved));
+    } else {
+      setEditingCategory(null);
+      setCatNameInput('');
+      setCatParentInput('');
+      setCatColorInput('');
+      setCatTempRemovedInput(false);
+    }
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleSaveCategoryModal = () => {
+    if (!catNameInput.trim()) {
+      onShowToast('Ime skupine je obvezno.', 'error');
+      return;
+    }
+    const id = editingCategory ? editingCategory.id : `cat-${Date.now()}`;
+    const cat: Category = editingCategory
+      ? { ...editingCategory, name: catNameInput.trim() }
+      : {
+          id,
+          name: catNameInput.trim(),
+          sortOrder: categories.length + 1,
+          visible: true,
+        };
+    onSaveCategory(cat);
+    const nextCatMeta = setCategoryMeta(id, {
+      parentId: catParentInput && catParentInput !== id ? catParentInput : null,
+      color: catColorInput || undefined,
+      tempRemoved: catTempRemovedInput || undefined,
+    });
+    setCategoryMetaMap(nextCatMeta);
+    setIsCategoryModalOpen(false);
+    onShowToast(`Skupina »${cat.name}« shranjena.`, 'success');
   };
 
   // Toggle 86 / Available
@@ -386,12 +569,12 @@ export function MenuView({
           </p>
         </div>
 
-        {/* Top Tab Toggle: Items vs Modifiers */}
+        {/* Top Tab Toggle: Items / Modifiers / Quick Shortcuts / Gift Vouchers */}
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-md border border-[#DEDFD8] bg-white p-0.5">
+          <div className="inline-flex rounded-md border border-[#DEDFD8] bg-white p-0.5 overflow-x-auto max-w-full">
             <button
               onClick={() => setActiveTab('items')}
-              className={`px-3 py-1.5 text-[13px] font-semibold rounded flex items-center gap-1.5 transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-semibold rounded flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                 activeTab === 'items'
                   ? 'bg-[#282824] text-white'
                   : 'text-[#63635D] hover:text-[#282824]'
@@ -402,7 +585,7 @@ export function MenuView({
             </button>
             <button
               onClick={() => setActiveTab('modifiers')}
-              className={`px-3 py-1.5 text-[13px] font-semibold rounded flex items-center gap-1.5 transition-colors ${
+              className={`px-3 py-1.5 text-[13px] font-semibold rounded flex items-center gap-1.5 transition-colors whitespace-nowrap ${
                 activeTab === 'modifiers'
                   ? 'bg-[#282824] text-white'
                   : 'text-[#63635D] hover:text-[#282824]'
@@ -411,7 +594,61 @@ export function MenuView({
               <Sliders className="w-4 h-4" />
               Skupine dodatkov
             </button>
+            <button
+              onClick={() => setActiveTab('shortcuts')}
+              className={`px-3 py-1.5 text-[13px] font-semibold rounded flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                activeTab === 'shortcuts'
+                  ? 'bg-[#282824] text-white'
+                  : 'text-[#63635D] hover:text-[#282824]'
+              }`}
+            >
+              <Zap className="w-4 h-4" />
+              Hitre tipke
+            </button>
+            <button
+              onClick={() => setActiveTab('vouchers')}
+              className={`px-3 py-1.5 text-[13px] font-semibold rounded flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                activeTab === 'vouchers'
+                  ? 'bg-[#282824] text-white'
+                  : 'text-[#63635D] hover:text-[#282824]'
+              }`}
+            >
+              <Gift className="w-4 h-4" />
+              Darilni boni
+            </button>
+            <button
+              onClick={() => setActiveTab('pricelists')}
+              className={`px-3 py-1.5 text-[13px] font-semibold rounded flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+                activeTab === 'pricelists'
+                  ? 'bg-[#282824] text-white'
+                  : 'text-[#63635D] hover:text-[#282824]'
+              }`}
+            >
+              <Tag className="w-4 h-4" />
+              Ceniki
+            </button>
           </div>
+
+          {activeTab === 'items' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setIsPrintModalOpen(true)}
+                className="h-[38px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#F7F6F3] transition-colors flex items-center gap-1.5 whitespace-nowrap"
+              >
+                <Printer className="w-4 h-4" />
+                Natisni cenik
+              </button>
+              <button
+                type="button"
+                onClick={handleCreateValueBasedFoodItem}
+                title="Ustvari nabavni artikel Hrana zneskovno v EUR (Advantik 1.4.2)"
+                className="h-[38px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#F7F6F3] transition-colors whitespace-nowrap"
+              >
+                + Hrana v EUR
+              </button>
+            </>
+          )}
 
           {activeTab === 'items' && onImportCatalogDefaults && missingCatalogItemsCount > 0 && (
             <button
@@ -459,15 +696,44 @@ export function MenuView({
         </div>
       </div>
 
-      {activeTab === 'items' ? (
+      {activeTab === 'shortcuts' && (
+        <QuickShortcutsPanel
+          menuItems={menuItems}
+          categories={categories}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {activeTab === 'vouchers' && (
+        <GiftVouchersPanel
+          settings={settings || { name: 'Gostinski lokal', address: '' }}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {activeTab === 'pricelists' && (
+        <PriceListsPanel
+          menuItems={menuItems}
+          onShowToast={onShowToast}
+        />
+      )}
+
+      {(activeTab === 'items' || activeTab === 'modifiers') && (activeTab === 'items' ? (
         /* TWO-COLUMN MANAGEMENT INTERFACE: Categories on left (240px), Item Table on right */
         <div className="flex flex-col md:flex-row gap-6 my-4 flex-1">
           {/* Category List Sidebar (Left) */}
-          <div className="w-full md:w-[240px] flex flex-col gap-2 shrink-0">
+          <div className="w-full md:w-[250px] flex flex-col gap-2 shrink-0">
             <div className="flex items-center justify-between pb-1 border-b border-[#DEDFD8]">
               <span className="text-[12px] font-bold uppercase tracking-wider text-[#63635D]">
-                Kategorije
+                Skupine & podskupine
               </span>
+              <button
+                type="button"
+                onClick={() => handleOpenCategoryModal()}
+                className="text-[11px] font-semibold text-[#3D580B] hover:underline"
+              >
+                + Skupina
+              </button>
             </div>
 
             <div className="flex flex-col gap-1">
@@ -490,11 +756,15 @@ export function MenuView({
                 .map((cat, idx) => {
                   const isSelected = selectedCategory === cat.id;
                   const count = catItemCounts.get(cat.id) || 0;
+                  const cMeta = categoryMetaMap[cat.id];
+                  const isSub = Boolean(cMeta?.parentId);
 
                   return (
                     <div
                       key={cat.id}
                       className={`p-2 rounded-lg text-left text-[13px] flex items-center justify-between border transition-colors ${
+                        isSub ? 'ml-3' : ''
+                      } ${
                         isSelected
                           ? 'bg-[#EDF3E4] text-[#3D580B] border-[#3D580B] font-semibold'
                           : 'bg-white text-[#282824] border-[#DEDFD8] hover:bg-[#F7F6F3]'
@@ -502,16 +772,34 @@ export function MenuView({
                     >
                       <button
                         onClick={() => setSelectedCategory(cat.id)}
-                        className="flex-1 text-left flex items-center justify-between pr-2"
+                        className="flex-1 text-left flex items-center justify-between pr-1 min-w-0"
                       >
-                        <span className="truncate">{cat.name}</span>
-                        <span className="text-[11px] text-[#63635D] tabular-nums">
+                        <span className="flex items-center gap-1.5 min-w-0">
+                          {cMeta?.color && (
+                            <span
+                              className="w-2.5 h-2.5 rounded-full shrink-0"
+                              style={{ backgroundColor: cMeta.color }}
+                            />
+                          )}
+                          <span className={`truncate ${cMeta?.tempRemoved ? 'line-through text-[#AD3030]' : ''}`}>
+                            {cat.name}
+                          </span>
+                        </span>
+                        <span className="text-[11px] text-[#63635D] tabular-nums ml-1">
                           {count}
                         </span>
                       </button>
 
-                      {/* Reorder and visibility controls */}
-                      <div className="flex items-center gap-0.5">
+                      {/* Edit, reorder and visibility controls */}
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenCategoryModal(cat)}
+                          className="p-1 text-[#63635D] hover:text-[#282824]"
+                          title="Uredi skupino (barva, podskupina, umik)"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
                         <button
                           onClick={() => handleMoveCategory(idx, 'up')}
                           disabled={idx === 0}
@@ -853,7 +1141,7 @@ export function MenuView({
             ))}
           </div>
         </div>
-      )}
+      ))}
 
       {/* Item Create / Edit Modal */}
       {isItemModalOpen && (
@@ -934,6 +1222,21 @@ export function MenuView({
                   />
                 </div>
               </div>
+
+              {(() => {
+                const warnings = checkArticleNamingWarnings(formName, menuItems, editingItem?.id);
+                if (warnings.length === 0) return null;
+                return (
+                  <div className="p-2.5 rounded-md bg-[#FFF2D1] border border-[#825400]/25 text-[12px] text-[#825400] space-y-1">
+                    {warnings.map((w, i) => (
+                      <div key={i} className="flex items-start gap-1.5">
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                        <span>{w}</span>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1246,6 +1549,184 @@ export function MenuView({
                   })}
                 </div>
               </div>
+
+              {/* Quick link stock to existing item (Advantik 1.3.6) */}
+              <div className="p-3 rounded-lg border border-[#DEDFD8] bg-[#F7F6F3]/60 space-y-1.5">
+                <label className="text-[12px] font-semibold text-[#282824] block">
+                  Hitra vezava zaloge na drug artikel (npr. akcijska različica)
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      const target = menuItems.find((m) => m.id === e.target.value);
+                      if (!target) return;
+                      setFormTrackStock(false);
+                      setFormRecipeIngredients([
+                        {
+                          ingredientItemId: target.id,
+                          ingredientName: target.name,
+                          quantityPerUnit: 1,
+                          unit: target.stockUnit || 'kos',
+                        },
+                      ]);
+                      onShowToast(`Zaloga vezana na »${target.name}« (1 ${target.stockUnit || 'kos'}).`, 'info');
+                      e.target.value = '';
+                    }}
+                    className="h-9 px-2.5 flex-1 rounded border border-[#DEDFD8] bg-white text-[12px]"
+                  >
+                    <option value="">Izberite artikel, iz katerega se odšteje 1 enota…</option>
+                    {menuItems
+                      .filter((m) => !m.archived && m.trackStock && m.id !== editingItem?.id)
+                      .map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.name} ({m.stockUnit || 'kos'})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Advantik extended article settings */}
+              <fieldset className="p-3 rounded-lg border border-[#DEDFD8] space-y-3 bg-white">
+                <legend className="text-[13px] font-semibold text-[#282824] px-1">
+                  Nastavitve blagajne & omejitve (Advantik)
+                </legend>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] text-[#63635D] mb-1">
+                      Krajši napis na tipki
+                    </label>
+                    <input
+                      type="text"
+                      value={formShortLabel}
+                      onChange={(e) => setFormShortLabel(e.target.value)}
+                      placeholder="npr. Ballantines"
+                      className="h-9 px-2.5 w-full rounded border border-[#DEDFD8] text-[12px]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#63635D] mb-1">
+                      Maks. popust (%)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={formMaxDiscount}
+                      onChange={(e) => setFormMaxDiscount(e.target.value)}
+                      placeholder="brez omejitve"
+                      className="h-9 px-2.5 w-full rounded border border-[#DEDFD8] text-[12px] tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-[#63635D] mb-1">
+                      Vhodni DDV (nabava)
+                    </label>
+                    <select
+                      value={formInputVat}
+                      onChange={(e) => setFormInputVat(e.target.value)}
+                      className="h-9 px-2 w-full rounded border border-[#DEDFD8] bg-white text-[12px]"
+                    >
+                      <option value="">Ni določen</option>
+                      <option value="9.5">9,5 %</option>
+                      <option value="22">22 %</option>
+                      <option value="5">5 %</option>
+                      <option value="0">0 %</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <span className="block text-[11px] text-[#63635D] mb-1.5">Barva tipke na blagajni</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {BUTTON_COLOR_SWATCHES.map((sw) => (
+                      <button
+                        key={sw.value || 'none'}
+                        type="button"
+                        onClick={() => setFormButtonColor(sw.value)}
+                        title={sw.label}
+                        className={`h-7 px-2 rounded border text-[11px] font-medium flex items-center gap-1 ${
+                          formButtonColor === sw.value
+                            ? 'border-[#282824] ring-1 ring-[#282824]'
+                            : 'border-[#DEDFD8]'
+                        }`}
+                      >
+                        {sw.value && (
+                          <span
+                            className="w-3 h-3 rounded-full"
+                            style={{ backgroundColor: sw.value }}
+                          />
+                        )}
+                        {sw.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px]">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formAllowDecimal}
+                      onChange={(e) => setFormAllowDecimal(e.target.checked)}
+                      className="accent-[#3D580B]"
+                    />
+                    <span>Dovoli decimalno količino (kg, 0,5 porcije)</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formPriceAtSale}
+                      onChange={(e) => setFormPriceAtSale(e.target.checked)}
+                      className="accent-[#3D580B]"
+                    />
+                    <span>Cena se določa ob prodaji (odprt bon/teža)</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formFreeHidden}
+                      onChange={(e) => setFormFreeHidden(e.target.checked)}
+                      className="accent-[#3D580B]"
+                    />
+                    <span>Brezplačen artikel, skrit na računu</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formHideInSales}
+                      onChange={(e) => setFormHideInSales(e.target.checked)}
+                      className="accent-[#3D580B]"
+                    />
+                    <span>Skrij v poročilu prodaje po artiklih</span>
+                  </label>
+                </div>
+              </fieldset>
+
+              {/* Price history for edited item */}
+              {editingItem && (() => {
+                const hist = priceHistory.filter((h) => h.itemId === editingItem.id);
+                if (hist.length === 0) return null;
+                return (
+                  <div className="p-3 rounded-lg border border-[#DEDFD8] bg-[#F7F6F3]/60 space-y-1.5">
+                    <div className="text-[12px] font-semibold text-[#282824] flex items-center gap-1.5">
+                      <History className="w-3.5 h-3.5 text-[#3D580B]" />
+                      Zgodovina sprememb cen ({hist.length})
+                    </div>
+                    <div className="max-h-28 overflow-y-auto divide-y divide-[#DEDFD8] text-[12px] tabular-nums">
+                      {hist.slice(0, 10).map((h) => (
+                        <div key={h.id} className="py-1 flex justify-between items-center">
+                          <span className="text-[#63635D]">{h.changedAt.slice(0, 16).replace('T', ' ')}</span>
+                          <span className="font-semibold text-[#282824]">
+                            {formatCents(h.oldPriceCents)} → {formatCents(h.newPriceCents)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Immediate Availability */}
               <label className="flex items-center gap-2 cursor-pointer pt-1">
@@ -1570,6 +2051,122 @@ export function MenuView({
           </button>
         </div>
       </Modal>
+
+      {/* Category Edit / Subgroup Modal (Advantik 1.3.3) */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-5 space-y-4 text-[13px]">
+            <div className="flex items-center justify-between pb-2.5 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[16px] text-[#282824]">
+                {editingCategory ? `Uredi skupino: ${editingCategory.name}` : 'Nova skupina / podskupina'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-[#282824]">Napis na gumbu skupine *</span>
+              <input
+                type="text"
+                value={catNameInput}
+                onChange={(e) => setCatNameInput(e.target.value)}
+                placeholder="npr. Male pizze"
+                className="h-10 px-3 rounded border border-[#DEDFD8]"
+              />
+            </label>
+
+            <label className="flex flex-col gap-1">
+              <span className="font-medium text-[#282824]">Nadrejena skupina (neobvezno)</span>
+              <select
+                value={catParentInput}
+                onChange={(e) => setCatParentInput(e.target.value)}
+                className="h-10 px-3 rounded border border-[#DEDFD8] bg-white"
+              >
+                <option value="">Glavna skupina (brez nadrejene)</option>
+                {categories
+                  .filter((c) => c.id !== editingCategory?.id)
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+
+            <div>
+              <span className="font-medium text-[#282824] block mb-1.5">Barva gumba v blagajni</span>
+              <div className="flex flex-wrap gap-1.5">
+                {BUTTON_COLOR_SWATCHES.map((sw) => (
+                  <button
+                    key={sw.value || 'none'}
+                    type="button"
+                    onClick={() => setCatColorInput(sw.value)}
+                    className={`h-7 px-2 rounded border text-[11px] flex items-center gap-1 ${
+                      catColorInput === sw.value
+                        ? 'border-[#282824] ring-1 ring-[#282824]'
+                        : 'border-[#DEDFD8]'
+                    }`}
+                  >
+                    {sw.value && (
+                      <span
+                        className="w-3 h-3 rounded-full"
+                        style={{ backgroundColor: sw.value }}
+                      />
+                    )}
+                    {sw.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className="flex items-center gap-2 cursor-pointer p-2.5 rounded bg-[#FDECEC]/60 border border-[#AD3030]/20">
+              <input
+                type="checkbox"
+                checked={catTempRemovedInput}
+                onChange={(e) => setCatTempRemovedInput(e.target.checked)}
+                className="accent-[#AD3030]"
+              />
+              <span className="font-medium text-[#AD3030]">
+                Skupina je začasno umaknjena iz prodaje (v blagajni prečrtana)
+              </span>
+            </label>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#DEDFD8]">
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="h-10 px-4 rounded border border-[#DEDFD8]"
+              >
+                Prekliči
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCategoryModal}
+                className="h-10 px-5 rounded bg-[#3D580B] text-white font-semibold hover:bg-[#314609]"
+              >
+                Shrani skupino
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Printable Catalog Modal (Advantik 1.3.9) */}
+      <MenuPrintModal
+        open={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        menuItems={menuItems}
+        categories={categories}
+        settings={settings || { name: 'Gostinski lokal', address: '' }}
+        articleMetaMap={articleMetaMap}
+        categoryMetaMap={categoryMetaMap}
+        onShowToast={onShowToast}
+      />
     </div>
   );
 }
