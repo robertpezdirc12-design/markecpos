@@ -1813,7 +1813,7 @@ export function RegisterView({
                 if (!ensureSalesAllowed()) return;
                 handleSendToKitchen();
               }}
-              disabled={unsentCount === 0 || (currentOrder.type === 'dine_in' && currentOrder.tableNumber === null)}
+              disabled={unsentCount === 0}
               title={currentOrder.type === 'dine_in' && currentOrder.tableNumber === null ? 'Izberite mizo' : ''}
               className="h-12 rounded-md bg-[#282824] text-white text-[13px] font-semibold hover:bg-black flex items-center justify-center gap-1.5 disabled:opacity-40"
             >

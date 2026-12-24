@@ -236,7 +236,8 @@ export function OrdersView({
         foldSearchText(order.orderNumber).includes(q) ||
         (order.tableNumber !== null && foldSearchText(`miza ${order.tableNumber}`).includes(q)) ||
         (order.tableNumber !== null && foldSearchText(`m${order.tableNumber}`).includes(q)) ||
-        (order.customerName && foldSearchText(order.customerName).includes(q));
+        (order.customerName && foldSearchText(order.customerName).includes(q)) ||
+        order.lines.some((l) => !l.voided && foldSearchText(l.nameSnapshot).includes(q));
 
       if (!matchesSearch) return false;
 
