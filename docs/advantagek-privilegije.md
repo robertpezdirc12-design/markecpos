@@ -29,7 +29,7 @@ Dokazi:
 | Advantagek | MarkecPOS | Status |
 |---|---|---|
 | Ločene vloge in polna matrika pravic po dejanjih | Vloge `manager`, `cashier`, `server`; privzete pravice po vlogi; 12 pravic: storno, sprememba plačila, ponovni izpis, poročila, popusti, gratis/osebja, vnos cene ob prodaji, prenos naročil, združevanje, lastna poraba, reprezentanca, dobavnice | **DELNO** — matrika obstaja in je urejena, vendar jo trenutno uporabljamo za izbranega množiča dejanji, ne za vse funkcionalnosti |
-| Enkratna avtorizacija vodje za občutna dejanja | `ManagerPinDialog` za storno/spremembo plačila/ponovni izpis/poročila; nove pravice za popuste, prenos/združevanje in nefakturirane dokumente | **DELNO** — implementirano za te dejanja; še ni za celoten katalog (npr. urejanje jedilnika, zaloge, rezervacij) |
+| Enkratna avtorizacija vodje za občutna dejanja | `ManagerPinDialog` za storno/spremembo plačila/ponovni izpis/poročila; nove pravice za popuste, gratis, vnos cene, prenos/združevanje in nefakturirane dokumente | **DELNO** — implementirano za te dejanja; še ni za celoten katalog (npr. urejanje jedilnika, zaloge, rezervacij) |
 | Prijava vodje za posebna dejanja | Vodjinski PIN 4 znamke; po uspehu se dejanje izvede z `approvedBy` | **IMAMO** za implementirane dejanja |
 | Odvisnost pravic od postejših nastavitev (npr. popusti) | Pravice so neodvisne od nastavitev popustov; stroškovni/omejitveni popusti še vedno veljavajo | **DELNO** — pravica in nastavitev sta dva ločena mehanska; pri popustih je zdaj potreben bodisi `discounts` bodisi vodjinski PIN |
 
@@ -40,7 +40,24 @@ Dokazi:
 - `RegisterView`: popust na postavko zahteva `discounts` ali vodjinski PIN; gratis postavka zahteva `comps` ali vodjinski PIN.
 - `src/components/SettingsView.tsx` — preklopi pravic pri urejanju uporabnika.
 
-## 3. Kaj manjka ali bi ga bilo smiselno dodati
+## 3. Pregled implementiranih poti blagajne
+
+| Pot | Pravica | Kje je preverjeno |
+|---|---|---|
+| Popust na postavko | `discounts` | `RegisterView.handleSaveItemDiscount` |
+| Gratis postavka / osebja | `comps` | `RegisterView.handleSaveComp` |
+| Vnos cene ob prodaji | `priceOverride` | `RegisterView.handleAddItem` (`priceAtSale`) |
+| Storno, dobropis, popravek računa | `storno` | `OrdersView` |
+| Sprememba načina plačila na izdanem računu | `changePayment` | `OrdersView` |
+| Ponovni izpis računa | `reprint` | `OrdersView` (zgodovina in odprti naročili) |
+| Prenos naročila | `transferOrders` | `OrdersView` |
+| Združevanje naročil | `mergeOrders` | `OrdersView` |
+| Interna poraba, reprezentanca, dobavnica | `internalConsumption`, `representation`, `deliveryNotes` | `PaymentDialog` |
+| Poročila | `reports` | `App` / `ReportsView` |
+
+Vseh 12 pravic je v matriki in so trenutno povezane s prej navedenimi potmi. Še niso vezane na urejanje jedilnika/cen, zaloge, rezervacije ali morebitna ločena dejanja spremembe cene postavke; to je naslednji katalog, ne nujen za osnovno blagajno.
+
+## 4. Kaj manjka ali bi ga bilo smiselno dodati
 
 1. **Geslo ali druga kredenciala poleg PIN-a.** PIN je 4 znamke in ga lahko vporoča nekdo, ki ga pozna. Geslo bi dalo večjo lovljivost, a bi spremenilo uporabniški tok; priporočljivo je najprej polica PIN-a + enkratna avtorizacija.
 2. **iButton/RFID/HRITRO.** To je fizična integracija (bralnik, kartice, kendži). Brez opreme je le integracijski nalog, ne funkcionalnost v tej aplikaciji.
