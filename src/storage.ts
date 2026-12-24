@@ -51,6 +51,7 @@ import {
   formatFiscalReceiptNumber,
   recalculateOrderTotals,
 } from './lib/totals';
+import { foldSearchText } from './lib/search';
 import {
   buildFiscalQrPayload,
   buildStornoCreditNoteOrder,
@@ -380,7 +381,7 @@ function ensureSeeded(): ReturnType<typeof buildSeed> | null {
   return null;
 }
 
-export { foldSearchText } from './lib/search';
+export { foldSearchText };
 
 export function formatTime(isoString: string): string {
   try {
