@@ -174,7 +174,7 @@ export const STORAGE_KEYS = {
   CATALOG_VERSION: 'counter_pos_catalog_version_si_v1',
 } as const;
 
-const CURRENT_CATALOG_VERSION = '2026_12_full_917_v2';
+const CURRENT_CATALOG_VERSION = '2026_12_full_917_v3';
 
 let quotaHandler: (() => void) | null = null;
 export function registerQuotaErrorHandler(fn: (() => void) | null) {
@@ -313,6 +313,55 @@ function mergeCatalogDefaultsIntoLocalStorage(): void {
   });
   if (rulesChanged) {
     writeKey(STORAGE_KEYS.DISCOUNT_RULES, JSON.stringify(nextRules));
+  }
+
+  // Ensure Table 9 exists in tables
+  const existingTables = readJson<RestaurantTable[]>(STORAGE_KEYS.TABLES, []);
+  if (!existingTables.some((t) => t.number === 9)) {
+    const table9: RestaurantTable = {
+      id: 'tbl-9',
+      number: 9,
+      area: 'Jedilnica',
+      capacity: 4,
+      shape: 'square',
+      status: 'seated',
+      currentOrderId: 'ord-live-9',
+      currentGuestCount: 2,
+      seatedAt: new Date(Date.now() - 14 * 60 * 1000).toISOString(),
+    };
+    writeKey(STORAGE_KEYS.TABLES, JSON.stringify([...existingTables, table9].sort((a, b) => a.number - b.number)));
+  }
+
+  // Ensure live open order on Table 9 with Čevapčiči exists
+  const existingOrders = readJson<Order[]>(STORAGE_KEYS.ORDERS, []);
+  const hasCevapciciOrder = existingOrders.some((o) =>
+    o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+  );
+  if (!hasCevapciciOrder) {
+    const seed = buildSeed(new Date());
+    const table9Order =
+      seed.orders.find((o) => o.tableNumber === 9) ||
+      seed.orders.find((o) =>
+        o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+      );
+    if (table9Order) {
+      writeKey(STORAGE_KEYS.ORDERS, JSON.stringify([table9Order, ...existingOrders]));
+    }
+  }
+
+  // Ensure orderHistory has closed orders with Čevapčiči
+  const existingHistory = readJson<Order[]>(STORAGE_KEYS.ORDER_HISTORY, []);
+  const hasHistoryCevap = existingHistory.some((o) =>
+    o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+  );
+  if (!hasHistoryCevap) {
+    const seed = buildSeed(new Date());
+    const histCevap = seed.orderHistory.filter((o) =>
+      o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+    );
+    if (histCevap.length > 0) {
+      writeKey(STORAGE_KEYS.ORDER_HISTORY, JSON.stringify([...histCevap.slice(0, 3), ...existingHistory]));
+    }
   }
 
   writeKey(STORAGE_KEYS.CATALOG_VERSION, CURRENT_CATALOG_VERSION);
@@ -970,21 +1019,73 @@ export function useStorage() {
       ? initialSeed.menuItems
       : normalizeMenuItems(readJson(STORAGE_KEYS.MENU_ITEMS, []))
   );
-  const [tables, setTablesState] = useState<RestaurantTable[]>(() =>
-    initialSeed ? initialSeed.tables : readJson(STORAGE_KEYS.TABLES, [])
-  );
+  const [tables, setTablesState] = useState<RestaurantTable[]>(() => {
+    if (initialSeed) return initialSeed.tables;
+    const stored = readJson<RestaurantTable[]>(STORAGE_KEYS.TABLES, []);
+    if (!stored.some((t) => t.number === 9)) {
+      const t9: RestaurantTable = {
+        id: 'tbl-9',
+        number: 9,
+        area: 'Jedilnica',
+        capacity: 4,
+        shape: 'square',
+        status: 'seated',
+        currentOrderId: 'ord-live-9',
+        currentGuestCount: 2,
+        seatedAt: new Date(Date.now() - 14 * 60 * 1000).toISOString(),
+      };
+      const next = [...stored, t9].sort((a, b) => a.number - b.number);
+      writeKey(STORAGE_KEYS.TABLES, JSON.stringify(next));
+      return next;
+    }
+    return stored;
+  });
   const [customers, setCustomersState] = useState<Customer[]>(() =>
     initialSeed ? initialSeed.customers : readJson(STORAGE_KEYS.CUSTOMERS, [])
   );
   const [shifts, setShiftsState] = useState<Shift[]>(() =>
     initialSeed ? initialSeed.shifts : readJson(STORAGE_KEYS.SHIFTS, [])
   );
-  const [orders, setOrdersState] = useState<Order[]>(() =>
-    initialSeed ? initialSeed.orders : readJson(STORAGE_KEYS.ORDERS, [])
-  );
-  const [orderHistory, setOrderHistoryState] = useState<Order[]>(() =>
-    initialSeed ? initialSeed.orderHistory : readJson(STORAGE_KEYS.ORDER_HISTORY, [])
-  );
+  const [orders, setOrdersState] = useState<Order[]>(() => {
+    if (initialSeed) return initialSeed.orders;
+    const stored = readJson<Order[]>(STORAGE_KEYS.ORDERS, []);
+    const hasCevap = stored.some((o) =>
+      o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+    );
+    if (!hasCevap) {
+      const seed = buildSeed(new Date());
+      const table9Order =
+        seed.orders.find((o) => o.tableNumber === 9) ||
+        seed.orders.find((o) =>
+          o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+        );
+      if (table9Order) {
+        const next = [table9Order, ...stored];
+        writeKey(STORAGE_KEYS.ORDERS, JSON.stringify(next));
+        return next;
+      }
+    }
+    return stored;
+  });
+  const [orderHistory, setOrderHistoryState] = useState<Order[]>(() => {
+    if (initialSeed) return initialSeed.orderHistory;
+    const stored = readJson<Order[]>(STORAGE_KEYS.ORDER_HISTORY, []);
+    const hasCevap = stored.some((o) =>
+      o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+    );
+    if (!hasCevap) {
+      const seed = buildSeed(new Date());
+      const histCevap = seed.orderHistory.filter((o) =>
+        o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+      );
+      if (histCevap.length > 0) {
+        const next = [...histCevap.slice(0, 3), ...stored];
+        writeKey(STORAGE_KEYS.ORDER_HISTORY, JSON.stringify(next));
+        return next;
+      }
+    }
+    return stored;
+  });
   const [reservations, setReservationsState] = useState<Reservation[]>(() =>
     initialSeed ? initialSeed.reservations : readJson(STORAGE_KEYS.RESERVATIONS, [])
   );
