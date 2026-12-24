@@ -66,6 +66,7 @@ import {
 
 interface OrdersViewProps {
   orders: Order[];
+  orderHistory?: Order[];
   tables?: RestaurantTable[];
   menuItems?: MenuItem[];
   operators: Operator[];
@@ -91,6 +92,7 @@ type OrderTab = 'open' | 'held' | 'closed' | 'receivables' | 'consolidated' | 'q
 
 export function OrdersView({
   orders,
+  orderHistory = [],
   tables = [],
   menuItems = [],
   operators,
@@ -203,9 +205,17 @@ export function OrdersView({
   const [handoffModalOpen, setHandoffModalOpen] = useState(false);
   const [handoffTargetOpId, setHandoffTargetOpId] = useState('');
 
+  // Combine active orders and orderHistory (deduplicating by order.id)
+  const allOrdersList = useMemo(() => {
+    if (!orderHistory || orderHistory.length === 0) return orders;
+    const existingIds = new Set(orders.map((o) => o.id));
+    const extra = orderHistory.filter((o) => !existingIds.has(o.id));
+    return [...orders, ...extra];
+  }, [orders, orderHistory]);
+
   // Filter orders by tab
   const tabFilteredOrders = useMemo(() => {
-    return orders.filter((order) => {
+    return allOrdersList.filter((order) => {
       if (activeTab === 'open') {
         return (
           order.serviceStatus !== 'closed' &&
@@ -224,22 +234,39 @@ export function OrdersView({
       }
       return true;
     });
-  }, [orders, activeTab]);
+  }, [allOrdersList, activeTab]);
 
   // Apply search & advanced filters
   const filteredOrders = useMemo(() => {
-    return tabFilteredOrders.filter((order) => {
-      // Search
-      const q = foldSearchText(searchQuery);
-      const matchesSearch =
-        !q ||
-        foldSearchText(order.orderNumber).includes(q) ||
-        (order.tableNumber !== null && foldSearchText(`miza ${order.tableNumber}`).includes(q)) ||
-        (order.tableNumber !== null && foldSearchText(`m${order.tableNumber}`).includes(q)) ||
-        (order.customerName && foldSearchText(order.customerName).includes(q)) ||
-        order.lines.some((l) => !l.voided && foldSearchText(l.nameSnapshot).includes(q));
+    const q = foldSearchText(searchQuery).trim();
+    const queryWords = q ? q.split(/\s+/).filter(Boolean) : [];
 
-      if (!matchesSearch) return false;
+    return tabFilteredOrders.filter((order) => {
+      // Search: match query words across order number, table, customer, and all dish/item names
+      if (queryWords.length > 0) {
+        const lineTexts = (order.lines || [])
+          .map((l) => [
+            l.nameSnapshot || '',
+            l.lineNote || '',
+            ...(l.selectedModifiers || []).map((m) => m.optionNameSnapshot || ''),
+          ].join(' '))
+          .join(' ');
+
+        const fullOrderText = foldSearchText([
+          order.orderNumber || '',
+          order.fiscalInvoiceNumber || '',
+          order.tableNumber !== null && order.tableNumber !== undefined
+            ? `miza ${order.tableNumber} m${order.tableNumber} ${order.tableNumber}`
+            : 'za s seboj dostava',
+          order.customerName || '',
+          order.customerTaxId || '',
+          order.prepNote || '',
+          lineTexts,
+        ].join(' '));
+
+        const matchesSearch = queryWords.every((word) => fullOrderText.includes(word));
+        if (!matchesSearch) return false;
+      }
 
       // Type
       if (typeFilter !== 'all' && order.type !== typeFilter) return false;
@@ -1287,7 +1314,7 @@ export function OrdersView({
           }`}
         >
           Odprta naročila (
-          {orders.filter(
+          {allOrdersList.filter(
             (o) =>
               o.serviceStatus !== 'closed' &&
               o.serviceStatus !== 'canceled' &&
@@ -1307,7 +1334,7 @@ export function OrdersView({
               : 'border-transparent text-[#63635D] hover:text-[#282824]'
           }`}
         >
-          Zadržani osnutki ({orders.filter((o) => o.serviceStatus === 'draft').length})
+          Zadržani osnutki ({allOrdersList.filter((o) => o.serviceStatus === 'draft').length})
         </button>
 
         <button
@@ -1322,7 +1349,7 @@ export function OrdersView({
           }`}
         >
           Zaprta / Zgodovina (
-          {orders.filter((o) => o.serviceStatus === 'closed' || o.serviceStatus === 'canceled').length}
+          {allOrdersList.filter((o) => o.serviceStatus === 'closed' || o.serviceStatus === 'canceled').length}
           )
         </button>
 
@@ -1335,7 +1362,7 @@ export function OrdersView({
           }`}
         >
           Terjatve / Naročilnice (
-          {orders.filter(
+          {allOrdersList.filter(
             (o) =>
               o.serviceStatus === 'closed' &&
               o.documentType !== 'credit_note' &&
@@ -1353,7 +1380,7 @@ export function OrdersView({
           }`}
         >
           Zbirni računi (
-          {orders.filter(
+          {allOrdersList.filter(
             (o) =>
               o.settlementKind === 'delivery_note' &&
               o.serviceStatus !== 'canceled' &&
@@ -1376,13 +1403,13 @@ export function OrdersView({
 
       {activeTab === 'receivables' ? (
         <ReceivablesTab
-          orders={orders}
+          orders={allOrdersList}
           onSettleOrder={handleSettleReceivable}
           onOpenReceipt={handleOpenReceiptFromHistory}
         />
       ) : activeTab === 'consolidated' ? (
         <ConsolidatedBillingTab
-          orders={orders}
+          orders={allOrdersList}
           menuItems={menuItems}
           settings={settings}
           onShowToast={onShowToast}
@@ -1403,7 +1430,7 @@ export function OrdersView({
               setSearchQuery(e.target.value);
               setCurrentPage(1);
             }}
-            placeholder="Išči št. naročila, mizo, stranko..."
+            placeholder="Išči št. naročila, mizo, stranko ali jed..."
             className="h-[44px] pl-9 pr-3 w-full rounded-md border border-[#DEDFD8] bg-[#FFFFFF] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
           />
         </div>

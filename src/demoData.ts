@@ -468,6 +468,7 @@ export const initialTables: RestaurantTable[] = [
   { id: 'tbl-6', number: 6, area: 'Jedilnica', capacity: 4, shape: 'square', status: 'available', currentOrderId: null },
   { id: 'tbl-7', number: 7, area: 'Jedilnica', capacity: 2, shape: 'round', status: 'available', currentOrderId: null },
   { id: 'tbl-8', number: 8, area: 'Jedilnica', capacity: 8, shape: 'booth', status: 'available', currentOrderId: null },
+  { id: 'tbl-9', number: 9, area: 'Jedilnica', capacity: 4, shape: 'square', status: 'available', currentOrderId: null },
   { id: 'tbl-11', number: 11, area: 'Terasa', capacity: 2, shape: 'round', status: 'available', currentOrderId: null },
   { id: 'tbl-12', number: 12, area: 'Terasa', capacity: 4, shape: 'square', status: 'available', currentOrderId: null },
   { id: 'tbl-13', number: 13, area: 'Terasa', capacity: 4, shape: 'square', status: 'available', currentOrderId: null },
@@ -1636,7 +1637,22 @@ export function buildSeed(now: Date): {
     ],
   });
 
-  const liveOrders = [l1, l2, l3, l4, l5, l6];
+  // L7: T9 (Čevapčiči v lepinji s kajmakom)
+  const l7 = buildLiveOrder({
+    tableNumber: 9,
+    type: 'dine_in',
+    guests: 2,
+    customer: customers[2],
+    op: initialOperators[1],
+    sentAgo: 14,
+    serviceStatus: 'served',
+    lines: [
+      makeLiveLine('item-44', 2, 14, 8), // Čevapčiči v lepinji s kajmakom (10 kos)
+      makeLiveLine('item-24', 2, 14, 8), // Mineralna voda 0,75 l
+    ],
+  });
+
+  const liveOrders = [l1, l2, l3, l4, l5, l6, l7];
   const todayOrders = [...todayClosed, ...liveOrders];
 
   const liveByTable = new Map<number, Order>([
@@ -1645,6 +1661,7 @@ export function buildSeed(now: Date): {
     [12, l3],
     [6, l4],
     [3, l6],
+    [9, l7],
   ]);
 
   const tables: RestaurantTable[] = initialTables.map((t) => {

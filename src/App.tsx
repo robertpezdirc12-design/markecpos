@@ -1000,6 +1000,7 @@ export function App() {
           {route.nav === 'orders' && (
             <OrdersView
               orders={orders}
+              orderHistory={orderHistory}
               tables={tables}
               menuItems={menuItems}
               operators={operators}
