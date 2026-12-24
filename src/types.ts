@@ -72,6 +72,13 @@ export type EmploymentType = 'full_time' | 'hours_per_day' | 'student' | 'extern
 
 export type WorkTimeControlMode = 'none' | 'warn' | 'block';
 
+export interface OperatorPermissions {
+  storno: boolean; // storno računa / dobropis in popravek računa
+  changePayment: boolean; // sprememba načina plačila na izdanem računu
+  reprint: boolean; // ponovni izpis (kopija) izdanega računa
+  reports: boolean; // dostop do poročil in pregledov
+}
+
 export interface Operator {
   id: string;
   name: string;
@@ -88,6 +95,7 @@ export interface Operator {
   maxAnnualOvertimeHours?: number; // maksimalno letno izplačilo nadur (največ 230)
   workTimeTrackStartDate?: string; // datum začetka vodenja delovnega časa (YYYY-MM-DD)
   noPaidTransport?: boolean; // nima plačanega prevoza na delo
+  permissions?: Partial<OperatorPermissions>; // pravice po operaterju (privzeto po vlogi)
 }
 
 export interface RestaurantSettings {
@@ -352,6 +360,7 @@ export interface Order {
   correctedFromOrderId?: string | null;
   correctedFromOrderNumber?: string | null;
   recipientNote?: string | null;
+  purchaseOrderNumber?: string | null; // naročilnica (kasnejše plačilo)
 }
 
 export interface CashMovement {

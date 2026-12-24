@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import forge from 'node-forge';
+import { getFirebaseProjectId, getFirestoreDatabaseId } from './serverFirebaseAuth.ts';
 
 export interface TenantCertMetadata {
   configured: true;
@@ -31,7 +32,15 @@ interface DecryptedVaultPayload {
   password: string;
 }
 
-const VAULT_DIR = path.resolve(process.cwd(), '.fiscal_vault');
+function resolveVaultDir(): string {
+  const envDir = (process.env.FISCAL_VAULT_DIR || '').trim();
+  if (envDir) return path.resolve(envDir);
+  // Vercel serverless filesystem is read-only except /tmp
+  if (process.env.VERCEL) return '/tmp/fiscal_vault';
+  return path.resolve(process.cwd(), '.fiscal_vault');
+}
+
+const VAULT_DIR = resolveVaultDir();
 const MAX_CERT_BYTES = 256 * 1024; // 256 KB max for .p12/.pfx uploads
 
 // Ephemeral fallback key when FISCAL_VAULT_KEY is unset in dev; warns on first use.
@@ -75,17 +84,139 @@ function getTenantVaultPath(uid: string): string {
   return resolved;
 }
 
+// ---- Optional Firestore REST vault backend (used on Vercel where /tmp is ephemeral) ----
+// Stores only the AES-256-GCM encrypted record under fiscalVault/{uid}; access is restricted
+// by Firestore rules to the signed-in owner (request.auth.uid == uid).
+
+function shouldUseFirestoreVault(token?: string | null): boolean {
+  if (!token) return false;
+  return Boolean(process.env.VERCEL || process.env.FISCAL_VAULT_BACKEND === 'firestore');
+}
+
+function firestoreVaultDocUrl(uid: string): string {
+  const projectId = getFirebaseProjectId();
+  const dbId = encodeURIComponent(getFirestoreDatabaseId());
+  return `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/${dbId}/documents/fiscalVault/${encodeURIComponent(uid)}`;
+}
+
+async function readVaultRecordFromFirestore(
+  uid: string,
+  token: string
+): Promise<EncryptedVaultRecord | null> {
+  const res = await fetch(firestoreVaultDocUrl(uid), {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Firestore vault read failed (HTTP ${res.status}).`);
+  const doc = (await res.json()) as {
+    fields?: { record?: { stringValue?: string } };
+  };
+  const raw = doc.fields?.record?.stringValue;
+  if (!raw) return null;
+  return JSON.parse(raw) as EncryptedVaultRecord;
+}
+
+async function writeVaultRecordToFirestore(
+  uid: string,
+  record: EncryptedVaultRecord,
+  token: string
+): Promise<void> {
+  const url = `${firestoreVaultDocUrl(uid)}?updateMask.fieldPaths=record`;
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      fields: { record: { stringValue: JSON.stringify(record) } },
+    }),
+  });
+  if (!res.ok) throw new Error(`Firestore vault write failed (HTTP ${res.status}).`);
+}
+
+async function deleteVaultRecordFromFirestore(uid: string, token: string): Promise<boolean> {
+  const res = await fetch(firestoreVaultDocUrl(uid), {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Firestore vault delete failed (HTTP ${res.status}).`);
+  return true;
+}
+
+async function readStoredRecord(
+  uid: string,
+  token?: string | null
+): Promise<EncryptedVaultRecord | null> {
+  if (shouldUseFirestoreVault(token) && token) {
+    try {
+      const rec = await readVaultRecordFromFirestore(uid, token);
+      if (rec) return rec;
+    } catch (err) {
+      console.warn('[fiscal-vault] Firestore read failed, trying local vault:', err);
+    }
+  }
+  try {
+    const filePath = getTenantVaultPath(uid);
+    if (!fs.existsSync(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf8')) as EncryptedVaultRecord;
+  } catch {
+    return null;
+  }
+}
+
+async function writeStoredRecord(
+  uid: string,
+  record: EncryptedVaultRecord,
+  token?: string | null
+): Promise<void> {
+  if (shouldUseFirestoreVault(token) && token) {
+    try {
+      await writeVaultRecordToFirestore(uid, record, token);
+      return;
+    } catch (err) {
+      console.warn('[fiscal-vault] Firestore write failed, falling back to local vault:', err);
+    }
+  }
+  ensureVaultDir();
+  fs.writeFileSync(getTenantVaultPath(uid), JSON.stringify(record), { mode: 0o600 });
+}
+
+async function deleteStoredRecord(uid: string, token?: string | null): Promise<boolean> {
+  let deleted = false;
+  if (shouldUseFirestoreVault(token) && token) {
+    try {
+      deleted = await deleteVaultRecordFromFirestore(uid, token);
+    } catch (err) {
+      console.warn('[fiscal-vault] Firestore delete failed:', err);
+    }
+  }
+  try {
+    const filePath = getTenantVaultPath(uid);
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+      deleted = true;
+    }
+  } catch {
+    // ignore local cleanup errors
+  }
+  return deleted;
+}
+
 function formatDn(attrs: forge.pki.CertificateField[]): string {
   const cn = attrs.find((a) => a.shortName === 'CN')?.value;
   const org = attrs.find((a) => a.shortName === 'O')?.value;
   if (cn && org && cn !== org) return `${cn} (${org})`;
   if (cn) return String(cn);
   if (org) return String(org);
-  return attrs
-    .map((a) => `${a.shortName || a.name}=${a.value}`)
-    .filter(Boolean)
-    .join(', ')
-    .slice(0, 180) || 'Neznani imetnik';
+  return (
+    attrs
+      .map((a) => `${a.shortName || a.name}=${a.value}`)
+      .filter(Boolean)
+      .join(', ')
+      .slice(0, 180) || 'Neznani imetnik'
+  );
 }
 
 function parseAndValidatePkcs12(
@@ -135,7 +266,11 @@ function parseAndValidatePkcs12(
   };
 }
 
-function encryptPayload(payload: DecryptedVaultPayload): { iv: string; tag: string; ciphertext: string } {
+function encryptPayload(payload: DecryptedVaultPayload): {
+  iv: string;
+  tag: string;
+  ciphertext: string;
+} {
   const key = getVaultMasterKey();
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
@@ -169,7 +304,8 @@ function buildMetadata(
   const now = Date.now();
   const validToMs = cert.validity.notAfter.getTime();
   const daysUntilExpiry = Math.ceil((validToMs - now) / (1000 * 60 * 60 * 24));
-  const safeFileName = path.basename(fileName).replace(/[^\w.\- ]/g, '_').slice(0, 80) || 'potrdilo.p12';
+  const safeFileName =
+    path.basename(fileName).replace(/[^\w.\- ]/g, '_').slice(0, 80) || 'potrdilo.p12';
 
   return {
     configured: true,
@@ -187,13 +323,14 @@ function buildMetadata(
   };
 }
 
-export function saveTenantCertificate(params: {
+export async function saveTenantCertificate(params: {
   uid: string;
   country: 'SI' | 'HR';
   fileName: string;
   fileBase64: string;
   password: string;
-}): TenantCertMetadata {
+  token?: string | null;
+}): Promise<TenantCertMetadata> {
   const cleanBase64 = params.fileBase64.replace(/^data:[^;]+;base64,/, '').trim();
   const p12Buffer = Buffer.from(cleanBase64, 'base64');
   const { cert, algorithm } = parseAndValidatePkcs12(p12Buffer, params.password);
@@ -203,8 +340,6 @@ export function saveTenantCertificate(params: {
     password: params.password,
   });
 
-  ensureVaultDir();
-  const filePath = getTenantVaultPath(params.uid);
   const record: EncryptedVaultRecord = {
     version: 1,
     iv: encrypted.iv,
@@ -212,16 +347,17 @@ export function saveTenantCertificate(params: {
     ciphertext: encrypted.ciphertext,
     metadata,
   };
-  fs.writeFileSync(filePath, JSON.stringify(record), { mode: 0o600 });
+  await writeStoredRecord(params.uid, record, params.token);
   return metadata;
 }
 
-export function getTenantCertificateMetadata(uid: string): TenantCertMetadata | null {
+export async function getTenantCertificateMetadata(
+  uid: string,
+  token?: string | null
+): Promise<TenantCertMetadata | null> {
   try {
-    const filePath = getTenantVaultPath(uid);
-    if (!fs.existsSync(filePath)) return null;
-    const raw = fs.readFileSync(filePath, 'utf8');
-    const record = JSON.parse(raw) as EncryptedVaultRecord;
+    const record = await readStoredRecord(uid, token);
+    if (!record) return null;
     const validToMs = Date.parse(record.metadata.validTo);
     const daysUntilExpiry = Number.isNaN(validToMs)
       ? record.metadata.daysUntilExpiry
@@ -236,24 +372,25 @@ export function getTenantCertificateMetadata(uid: string): TenantCertMetadata | 
   }
 }
 
-export function deleteTenantCertificate(uid: string): boolean {
-  const filePath = getTenantVaultPath(uid);
-  if (!fs.existsSync(filePath)) return false;
-  fs.unlinkSync(filePath);
-  return true;
+export async function deleteTenantCertificate(
+  uid: string,
+  token?: string | null
+): Promise<boolean> {
+  return deleteStoredRecord(uid, token);
 }
 
-function loadDecryptedTenantCert(uid: string): {
+async function loadDecryptedTenantCert(
+  uid: string,
+  token?: string | null
+): Promise<{
   metadata: TenantCertMetadata;
   cert: forge.pki.Certificate;
   privateKey: forge.pki.PrivateKey;
-} {
-  const filePath = getTenantVaultPath(uid);
-  if (!fs.existsSync(filePath)) {
+}> {
+  const record = await readStoredRecord(uid, token);
+  if (!record) {
     throw new Error('Potrdilo za ta račun še ni naloženo.');
   }
-  const raw = fs.readFileSync(filePath, 'utf8');
-  const record = JSON.parse(raw) as EncryptedVaultRecord;
   let decrypted: DecryptedVaultPayload;
   try {
     decrypted = decryptPayload(record);
@@ -271,13 +408,16 @@ function loadDecryptedTenantCert(uid: string): {
   };
 }
 
-export function testTenantCertificate(uid: string): {
+export async function testTenantCertificate(
+  uid: string,
+  token?: string | null
+): Promise<{
   ok: boolean;
   metadata: TenantCertMetadata;
   signatureVerified: boolean;
   message: string;
-} {
-  const { metadata, cert, privateKey } = loadDecryptedTenantCert(uid);
+}> {
+  const { metadata, cert, privateKey } = await loadDecryptedTenantCert(uid, token);
   const challenge = `POS-CHECK|${metadata.serialNumber}|${new Date().toISOString()}`;
   const md = forge.md.sha256.create();
   md.update(challenge, 'utf8');
@@ -293,7 +433,9 @@ export function testTenantCertificate(uid: string): {
     metadata: {
       ...metadata,
       expired,
-      daysUntilExpiry: Math.ceil((cert.validity.notAfter.getTime() - Date.now()) / (1000 * 60 * 60 * 24)),
+      daysUntilExpiry: Math.ceil(
+        (cert.validity.notAfter.getTime() - Date.now()) / (1000 * 60 * 60 * 24)
+      ),
     },
     signatureVerified: verified,
     message: !verified
@@ -304,8 +446,12 @@ export function testTenantCertificate(uid: string): {
   };
 }
 
-export function signWithTenantCertificate(uid: string, material: string): string {
-  const { privateKey } = loadDecryptedTenantCert(uid);
+export async function signWithTenantCertificate(
+  uid: string,
+  material: string,
+  token?: string | null
+): Promise<string> {
+  const { privateKey } = await loadDecryptedTenantCert(uid, token);
   const md = forge.md.sha256.create();
   md.update(material, 'utf8');
   const rsaKey = privateKey as forge.pki.rsa.PrivateKey;
@@ -313,19 +459,20 @@ export function signWithTenantCertificate(uid: string, material: string): string
   return crypto.createHash('md5').update(Buffer.from(sigBytes, 'binary')).digest('hex');
 }
 
-export function getTenantCertBundle(uid: string): {
+export async function getTenantCertBundle(
+  uid: string,
+  token?: string | null
+): Promise<{
   metadata: TenantCertMetadata;
   p12Buffer: Buffer;
   password: string;
   cert: forge.pki.Certificate;
   privateKey: forge.pki.PrivateKey;
-} {
-  const filePath = getTenantVaultPath(uid);
-  if (!fs.existsSync(filePath)) {
+}> {
+  const record = await readStoredRecord(uid, token);
+  if (!record) {
     throw new Error('Najprej naložite svoje digitalno potrdilo (.p12 / .pfx).');
   }
-  const raw = fs.readFileSync(filePath, 'utf8');
-  const record = JSON.parse(raw) as EncryptedVaultRecord;
   const decrypted = decryptPayload(record);
   const p12Buffer = Buffer.from(decrypted.p12Base64, 'base64');
   const parsed = parseAndValidatePkcs12(p12Buffer, decrypted.password);

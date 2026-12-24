@@ -29,13 +29,22 @@ import {
   Send,
   FileCode2,
   FileSpreadsheet,
-  Utensils
+  Utensils,
+  Wallet,
+  PencilLine
 } from 'lucide-react';
-import { FISCAL_COUNTRY_PRESETS, getFiscalCountry, isOrderFiscalLocked } from '../lib/fiscal';
+import {
+  FISCAL_COUNTRY_PRESETS,
+  getFiscalCountry,
+  isOrderFiscalLocked,
+  resolveOrderPaymentCode,
+} from '../lib/fiscal';
 import { requestFiscalXmlPreview } from '../lib/fiscalClient';
 import { buildUbl21InvoiceXml } from '../lib/ublInvoice';
 import { FiscalXmlModal } from './FiscalXmlModal';
 import { StationTicketModal } from './StationTicketModal';
+import { ManagerPinDialog } from './ManagerPinDialog';
+import { getOperatorPermissions, type PermissionKey } from '../lib/permissions';
 
 interface OrdersViewProps {
   orders: Order[];
@@ -46,7 +55,12 @@ interface OrdersViewProps {
   onSelectOrderForRegister: (order: Order) => void;
   onUpdateOrder: (updated: Order) => void;
   onCloseOrder: (order: Order) => void;
-  onIssueStorno: (order: Order, reason: string) => Order;
+  onIssueStorno: (order: Order, reason: string, approvedBy?: string | null) => Order;
+  onReopenInvoice: (
+    order: Order,
+    reason: string,
+    approvedBy?: string | null
+  ) => { creditNote: Order; draft: Order };
   onSyncFiscalQueue: (orderIds?: string[]) => Promise<{ synced: number; failed: number }>;
   onOpenReceipt: (order: Order) => void;
   onShowToast: (msg: string, type: 'success' | 'warning' | 'error') => void;
@@ -64,10 +78,29 @@ export function OrdersView({
   onUpdateOrder,
   onCloseOrder,
   onIssueStorno,
+  onReopenInvoice,
   onSyncFiscalQueue,
   onOpenReceipt,
   onShowToast,
 }: OrdersViewProps) {
+  const operatorPerms = getOperatorPermissions(activeOperator);
+  const authorize = (
+    perm: PermissionKey,
+    summary: string,
+    onAllow: (managerName: string | null) => void
+  ) => {
+    if (operatorPerms[perm]) {
+      onAllow(null);
+      return;
+    }
+    setPinRequest({
+      summary,
+      onApprove: (mgr) => {
+        setPinRequest(null);
+        onAllow(mgr);
+      },
+    });
+  };
   // Main view tabs: Open, Held, Closed
   const [activeTab, setActiveTab] = useState<OrderTab>('open');
 
@@ -101,6 +134,24 @@ export function OrdersView({
   const [isStornoModalOpen, setIsStornoModalOpen] = useState(false);
   const [stornoReason, setStornoReason] = useState('');
   const [isSyncingFiscal, setIsSyncingFiscal] = useState(false);
+
+  // Correct (storno + reopen as draft) modal
+  const [isCorrectModalOpen, setIsCorrectModalOpen] = useState(false);
+  const [correctReason, setCorrectReason] = useState('');
+
+  // Change payment method on issued receipt
+  const [isChangePaymentOpen, setIsChangePaymentOpen] = useState(false);
+  const [changePaymentMethod, setChangePaymentMethod] = useState<'cash' | 'card_demo'>('cash');
+
+  // Settle purchase-order invoice later
+  const [isSettlePoOpen, setIsSettlePoOpen] = useState(false);
+  const [settlePoMethod, setSettlePoMethod] = useState<'cash' | 'card_demo'>('card_demo');
+
+  // Manager PIN authorization (one-time access to a locked action)
+  const [pinRequest, setPinRequest] = useState<{
+    summary: string;
+    onApprove: (managerName: string) => void;
+  } | null>(null);
 
   // SOAP / UBL XML Preview Modal State
   const [xmlModalOpen, setXmlModalOpen] = useState(false);
@@ -341,11 +392,155 @@ export function OrdersView({
       onShowToast('Razlog za storno račun / dobropis je obvezen.', 'error');
       return;
     }
-    const creditNote = onIssueStorno(selectedOrder, stornoReason.trim());
-    setIsStornoModalOpen(false);
-    setStornoReason('');
-    setSelectedOrder(creditNote);
-    onShowToast(`Izdan vezani storno račun ${creditNote.orderNumber}`, 'success');
+    const target = selectedOrder;
+    const reason = stornoReason.trim();
+    authorize('storno', `Storno računa ${target.orderNumber}`, (mgr) => {
+      const creditNote = onIssueStorno(target, reason, mgr);
+      setIsStornoModalOpen(false);
+      setStornoReason('');
+      setSelectedOrder(creditNote);
+      onShowToast(
+        `Izdan vezani storno račun ${creditNote.orderNumber}${
+          mgr ? ` (odobril/a ${mgr})` : ''
+        }`,
+        'success'
+      );
+    });
+  };
+
+  const handleConfirmCorrect = () => {
+    if (!selectedOrder) return;
+    if (!correctReason.trim()) {
+      onShowToast('Razlog za popravek računa je obvezen.', 'error');
+      return;
+    }
+    const target = selectedOrder;
+    const reason = correctReason.trim();
+    authorize('storno', `Popravek računa ${target.orderNumber}`, (mgr) => {
+      const res = onReopenInvoice(target, reason, mgr);
+      setIsCorrectModalOpen(false);
+      setCorrectReason('');
+      setSelectedOrder(res.creditNote);
+      onShowToast(
+        `Račun ${target.orderNumber} storniran. Popravek je pripravljen kot osnutek ${res.draft.orderNumber} (Naročila → Zadržano).`,
+        'success'
+      );
+    });
+  };
+
+  const handleConfirmChangePayment = () => {
+    if (!selectedOrder) return;
+    const target = selectedOrder;
+    authorize('changePayment', `Sprememba načina plačila na računu ${target.orderNumber}`, (mgr) => {
+      const methodLabel = changePaymentMethod === 'cash' ? 'Gotovina' : 'Kartica (demo)';
+      const previousLabels = Array.from(
+        new Set(target.payments.map((p) => (p.method === 'cash' ? 'Gotovina' : 'Kartica (demo)')))
+      ).join(', ');
+      const nowIso = new Date().toISOString();
+      const nextPayments = target.payments.map((p) => ({
+        ...p,
+        method: changePaymentMethod,
+        tenderedCents: changePaymentMethod === 'cash' ? p.tenderedCents : undefined,
+        changeDueCents: changePaymentMethod === 'cash' ? p.changeDueCents : undefined,
+        tipCents: changePaymentMethod === 'card_demo' ? p.tipCents : undefined,
+      }));
+      const updated: Order = {
+        ...target,
+        payments: nextPayments,
+        timeline: [
+          ...target.timeline,
+          {
+            timestamp: nowIso,
+            description: `Sprememba načina plačila: ${previousLabels || '—'} → ${methodLabel}${
+              mgr ? ` (odobril/a ${mgr})` : ''
+            }`,
+            operatorName: activeOperator.name,
+          },
+        ],
+      };
+      updated.paymentCode = resolveOrderPaymentCode(updated);
+      onUpdateOrder(updated);
+      setSelectedOrder(updated);
+      setIsChangePaymentOpen(false);
+      onShowToast(
+        `Način plačila na računu ${target.orderNumber} spremenjen v ${methodLabel}.`,
+        'success'
+      );
+    });
+  };
+
+  const handleConfirmSettlePurchaseOrder = () => {
+    if (!selectedOrder) return;
+    const target = selectedOrder;
+    const remaining = Math.max(0, target.totalDueCents - target.amountPaidCents);
+    if (remaining <= 0) {
+      onShowToast('Ta račun je že plačan.', 'warning');
+      setIsSettlePoOpen(false);
+      return;
+    }
+    if (settlePoMethod === 'cash' && (!currentShift || currentShift.status !== 'open')) {
+      onShowToast('Plačilo z gotovino ni mogoče: nobena izmena ni odprta.', 'error');
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const methodLabel = settlePoMethod === 'cash' ? 'Gotovina' : 'Kartica (demo)';
+    const payment = {
+      id: `pay-${Date.now()}`,
+      timestamp: nowIso,
+      shiftId: currentShift?.id || target.shiftId || null,
+      method: settlePoMethod,
+      amountCents: remaining,
+      operatorId: activeOperator.id,
+      operatorName: activeOperator.name,
+    };
+    const updated: Order = {
+      ...target,
+      payments: [...target.payments, payment],
+      timeline: [
+        ...target.timeline,
+        {
+          timestamp: nowIso,
+          description: `Plačilo naročilnice${
+            target.purchaseOrderNumber ? ` ${target.purchaseOrderNumber}` : ''
+          }: ${methodLabel} ${formatCents(remaining)}`,
+          operatorName: activeOperator.name,
+        },
+      ],
+    };
+    onUpdateOrder(updated);
+    setSelectedOrder(updated);
+    setIsSettlePoOpen(false);
+    onShowToast(
+      `Plačilo naročilnice ${target.orderNumber} zabeleženo (${methodLabel} ${formatCents(remaining)}).`,
+      'success'
+    );
+  };
+
+  const handleOpenReceiptFromHistory = (order: Order) => {
+    const isIssued = order.serviceStatus === 'closed' || order.documentType === 'credit_note';
+    if (!isIssued) {
+      onOpenReceipt(order);
+      return;
+    }
+    authorize('reprint', `Ponovni izpis računa ${order.orderNumber}`, (mgr) => {
+      const nowIso = new Date().toISOString();
+      const withLog: Order = {
+        ...order,
+        timeline: [
+          ...order.timeline,
+          {
+            timestamp: nowIso,
+            description: `Ponovni izpis / kopija računa${mgr ? ` (odobril/a ${mgr})` : ''}`,
+            operatorName: activeOperator.name,
+          },
+        ],
+      };
+      if (order.serviceStatus === 'closed') {
+        onUpdateOrder(withLog);
+        setSelectedOrder((prev) => (prev && prev.id === order.id ? withLog : prev));
+      }
+      onOpenReceipt(withLog);
+    });
   };
 
   const handleSyncSingleOrder = async (order: Order) => {
@@ -1038,6 +1233,18 @@ export function OrdersView({
                   </div>
                 </div>
 
+                {selectedOrder.purchaseOrderNumber && (
+                  <div className="p-3 rounded-lg bg-[#FFF2D1] border border-[#825400]/25 text-[13px] text-[#825400]">
+                    Račun je izdan na naročilnico{' '}
+                    <strong>{selectedOrder.purchaseOrderNumber}</strong> — kasnejše plačilo.
+                    {selectedOrder.amountPaidCents < selectedOrder.totalDueCents && (
+                      <span className="block text-[12px] mt-0.5">
+                        Odprto za plačilo: {formatCents(selectedOrder.totalDueCents - selectedOrder.amountPaidCents)}
+                      </span>
+                    )}
+                  </div>
+                )}
+
                 {/* Items list */}
                 <div className="flex flex-col gap-2">
                   <h3 className="font-semibold text-[15px] text-[#282824]">Postavke naročila</h3>
@@ -1193,9 +1400,60 @@ export function OrdersView({
                         </button>
                       )}
 
+                    {/* Correct invoice (storno + reopen draft) */}
+                    {selectedOrder.documentType !== 'credit_note' &&
+                      selectedOrder.serviceStatus === 'closed' &&
+                      selectedOrder.amountPaidCents > 0 &&
+                      !alreadyStornoIds.has(selectedOrder.id) && (
+                        <button
+                          onClick={() => {
+                            setCorrectReason('');
+                            setIsCorrectModalOpen(true);
+                          }}
+                          className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
+                        >
+                          <PencilLine className="w-4 h-4 text-[#3D580B]" />
+                          Popravi račun
+                        </button>
+                      )}
+
+                    {/* Change payment method on issued receipt */}
+                    {selectedOrder.documentType !== 'credit_note' &&
+                      selectedOrder.serviceStatus === 'closed' &&
+                      selectedOrder.amountPaidCents > 0 && (
+                        <button
+                          onClick={() => {
+                            const first = selectedOrder.payments[0];
+                            setChangePaymentMethod(first?.method || 'cash');
+                            setIsChangePaymentOpen(true);
+                          }}
+                          className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
+                        >
+                          <Wallet className="w-4 h-4 text-[#3D580B]" />
+                          Spremeni način plačila
+                        </button>
+                      )}
+
+                    {/* Settle purchase-order invoice later */}
+                    {selectedOrder.documentType !== 'credit_note' &&
+                      selectedOrder.serviceStatus === 'closed' &&
+                      selectedOrder.purchaseOrderNumber &&
+                      selectedOrder.amountPaidCents < selectedOrder.totalDueCents && (
+                        <button
+                          onClick={() => {
+                            setSettlePoMethod('card_demo');
+                            setIsSettlePoOpen(true);
+                          }}
+                          className="h-[40px] rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
+                        >
+                          <Wallet className="w-4 h-4" />
+                          Zabeleži plačilo naročilnice
+                        </button>
+                      )}
+
                     {/* Print Receipt */}
                     <button
-                      onClick={() => onOpenReceipt(selectedOrder)}
+                      onClick={() => handleOpenReceiptFromHistory(selectedOrder)}
                       className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
                     >
                       <Printer className="w-4 h-4" />
@@ -1500,6 +1758,194 @@ export function OrdersView({
           </div>
         </div>
       )}
+
+      {/* Correct Invoice Modal */}
+      {isCorrectModalOpen && selectedOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+          <div
+            className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
+            style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[17px] text-[#282824]">Popravi račun</h3>
+              <button
+                onClick={() => setIsCorrectModalOpen(false)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[13px] text-[#63635D]">
+              Račun <strong className="text-[#282824]">{selectedOrder.orderNumber}</strong> bo storniran z
+              dobropisom. Postavke se prenesejo v nov osnutek, ki ga lahko uredite in znova izdate.
+            </p>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[13px] font-medium text-[#282824]">
+                Obvezen razlog za popravek *
+              </label>
+              <input
+                type="text"
+                value={correctReason}
+                onChange={(e) => setCorrectReason(e.target.value)}
+                placeholder="npr. napačna postavka, napačen znesek"
+                className="h-[44px] px-3 rounded-md border border-[#DEDFD8] text-[13px]"
+              />
+            </div>
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              <button
+                onClick={() => setIsCorrectModalOpen(false)}
+                className="h-[40px] px-4 rounded-md border border-[#DEDFD8] text-[14px]"
+              >
+                Prekliči
+              </button>
+              <button
+                onClick={handleConfirmCorrect}
+                className="h-[40px] px-5 rounded-md bg-[#AD3030] text-white text-[14px] font-semibold hover:bg-[#8f2525]"
+              >
+                Storniraj in odpri osnutek
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Change Payment Method Modal */}
+      {isChangePaymentOpen && selectedOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+          <div
+            className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
+            style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[17px] text-[#282824]">
+                Sprememba načina plačila
+              </h3>
+              <button
+                onClick={() => setIsChangePaymentOpen(false)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[13px] text-[#63635D]">
+              Račun <strong className="text-[#282824]">{selectedOrder.orderNumber}</strong> · plačano{' '}
+              {formatCents(selectedOrder.amountPaidCents)}. Sprememba se zabeleži v zgodovino računa.
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setChangePaymentMethod('cash')}
+                className={`h-[44px] rounded-md border text-[13px] font-semibold ${
+                  changePaymentMethod === 'cash'
+                    ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                    : 'bg-white border-[#DEDFD8] text-[#282824]'
+                }`}
+              >
+                Gotovina
+              </button>
+              <button
+                type="button"
+                onClick={() => setChangePaymentMethod('card_demo')}
+                className={`h-[44px] rounded-md border text-[13px] font-semibold ${
+                  changePaymentMethod === 'card_demo'
+                    ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                    : 'bg-white border-[#DEDFD8] text-[#282824]'
+                }`}
+              >
+                Kartica (demo)
+              </button>
+            </div>
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              <button
+                onClick={() => setIsChangePaymentOpen(false)}
+                className="h-[40px] px-4 rounded-md border border-[#DEDFD8] text-[14px]"
+              >
+                Prekliči
+              </button>
+              <button
+                onClick={handleConfirmChangePayment}
+                className="h-[40px] px-5 rounded-md bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609]"
+              >
+                Shrani način plačila
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Settle Purchase Order Modal */}
+      {isSettlePoOpen && selectedOrder && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+          <div
+            className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
+            style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[17px] text-[#282824]">
+                Plačilo naročilnice
+              </h3>
+              <button
+                onClick={() => setIsSettlePoOpen(false)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="p-3 rounded-md bg-[#F7F6F3] border border-[#DEDFD8] text-[13px] flex justify-between">
+              <span className="text-[#63635D]">Za plačilo:</span>
+              <span className="font-bold tabular-nums text-[#282824]">
+                {formatCents(Math.max(0, selectedOrder.totalDueCents - selectedOrder.amountPaidCents))}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setSettlePoMethod('card_demo')}
+                className={`h-[44px] rounded-md border text-[13px] font-semibold ${
+                  settlePoMethod === 'card_demo'
+                    ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                    : 'bg-white border-[#DEDFD8] text-[#282824]'
+                }`}
+              >
+                Kartica (demo)
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettlePoMethod('cash')}
+                className={`h-[44px] rounded-md border text-[13px] font-semibold ${
+                  settlePoMethod === 'cash'
+                    ? 'bg-[#EDF3E4] border-[#3D580B] text-[#3D580B]'
+                    : 'bg-white border-[#DEDFD8] text-[#282824]'
+                }`}
+              >
+                Gotovina
+              </button>
+            </div>
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              <button
+                onClick={() => setIsSettlePoOpen(false)}
+                className="h-[40px] px-4 rounded-md border border-[#DEDFD8] text-[14px]"
+              >
+                Prekliči
+              </button>
+              <button
+                onClick={handleConfirmSettlePurchaseOrder}
+                className="h-[40px] px-5 rounded-md bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609]"
+              >
+                Potrdi plačilo
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ManagerPinDialog
+        open={Boolean(pinRequest)}
+        actionSummary={pinRequest?.summary || ''}
+        operators={operators}
+        onApprove={(mgr) => pinRequest?.onApprove(mgr)}
+        onCancel={() => setPinRequest(null)}
+      />
 
       <FiscalXmlModal
         isOpen={xmlModalOpen}

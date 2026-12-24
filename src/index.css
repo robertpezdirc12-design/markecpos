@@ -58,6 +58,10 @@ h1, h2, h3, .font-serif, .font-display, .font-fraunces {
     size: 80mm auto;
     margin: 4mm;
   }
+  @page a4page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
   body * {
     visibility: hidden !important;
   }
@@ -77,6 +81,21 @@ h1, h2, h3, .font-serif, .font-display, .font-fraunces {
     width: 50mm;
     padding: 2mm !important;
     font-size: 11px !important;
+  }
+  .print-root.print-a4 {
+    page: a4page;
+    width: 182mm;
+    padding: 0 !important;
+    font-size: 11px !important;
+    color: #000 !important;
+  }
+  .print-root.print-a4 table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .print-root.print-a4 th,
+  .print-root.print-a4 td {
+    border-bottom: 1px solid #bbb !important;
   }
   .no-print {
     display: none !important;

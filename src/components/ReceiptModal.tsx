@@ -38,6 +38,7 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
   const [xmlSchema, setXmlSchema] = useState('');
   const [xmlTitlePrefix, setXmlTitlePrefix] = useState('SOAP XML');
   const [xmlFileSuffix, setXmlFileSuffix] = useState('.xml');
+  const [format, setFormat] = useState<'thermal' | 'a4'>('thermal');
 
   if (!isOpen || !order) return null;
 
@@ -102,10 +103,28 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
     });
   const paymentCode = order.paymentCode || resolveOrderPaymentCode(order);
 
+  // A4 invoice per-line net/VAT/gross breakdown (prices are VAT-inclusive)
+  const menuMap = new Map((menuItems || []).map((m) => [m.id, m]));
+  const reducedRate = settings.taxRateReducedPercent ?? 9.5;
+  const standardRate = settings.taxRatePercent ?? 22;
+  const a4Rows = order.lines
+    .filter((l) => !l.voided)
+    .map((line) => {
+      const m = menuMap.get(line.menuItemId);
+      const rate =
+        m?.taxCategory === 'exempt' ? 0 : m?.taxCategory === 'reduced' ? reducedRate : standardRate;
+      const gross = Math.max(0, line.lineTotalCents - line.lineDiscountCents);
+      const net = Math.round(gross / (1 + rate / 100));
+      return { line, rate, gross, net, tax: gross - net };
+    });
+  const isA4 = format === 'a4';
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
       <div
-        className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[440px] flex flex-col max-h-[90vh] overflow-hidden"
+        className={`bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full flex flex-col max-h-[90vh] overflow-hidden ${
+          isA4 ? 'max-w-[860px]' : 'max-w-[440px]'
+        }`}
         style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
       >
         {/* Modal Header (Hidden on print) */}
@@ -118,7 +137,29 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
               {preset.shortLabel}
             </span>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 flex-wrap justify-end">
+            <div className="flex rounded-md border border-[#DEDFD8] overflow-hidden bg-white">
+              <button
+                type="button"
+                onClick={() => setFormat('thermal')}
+                className={`h-[36px] px-2.5 text-[12px] font-medium transition-colors ${
+                  !isA4 ? 'bg-[#282824] text-white' : 'text-[#282824] hover:bg-[#ecebe6]'
+                }`}
+                title="Termalni račun (80 mm / 58 mm)"
+              >
+                Termalni
+              </button>
+              <button
+                type="button"
+                onClick={() => setFormat('a4')}
+                className={`h-[36px] px-2.5 text-[12px] font-medium transition-colors border-l border-[#DEDFD8] ${
+                  isA4 ? 'bg-[#282824] text-white' : 'text-[#282824] hover:bg-[#ecebe6]'
+                }`}
+                title="Račun na listu A4"
+              >
+                A4
+              </button>
+            </div>
             <button
               type="button"
               onClick={handleOpenXml}
@@ -155,6 +196,223 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
         </div>
 
         {/* Receipt Content Body */}
+        {isA4 ? (
+          <div className="p-8 overflow-y-auto font-sans tabular-nums text-[#282824] flex flex-col gap-5 print-root print-a4 text-[12px]">
+            {/* Issuer / title */}
+            <div className="flex items-start justify-between gap-6 border-b-2 border-[#282824] pb-4">
+              <div className="flex flex-col gap-0.5">
+                {settings.receiptHeader && (
+                  <p className="text-[11px] text-[#63635D]">{settings.receiptHeader}</p>
+                )}
+                <h2 className="font-bold text-[20px] leading-tight">{settings.name}</h2>
+                <p className="text-[12px] text-[#63635D]">{settings.address}</p>
+                <p className="text-[12px] text-[#63635D]">Tel.: {settings.phone}</p>
+                {settings.receiptTaxId && (
+                  <p className="text-[12px] font-semibold">
+                    {country === 'HR' ? 'OIB:' : 'ID za DDV:'} {settings.receiptTaxId}
+                  </p>
+                )}
+              </div>
+              <div className="text-right flex flex-col gap-1">
+                <h1 className="font-bold text-[24px] leading-none tracking-tight">
+                  {isCreditNote ? 'DOBROPIS / STORNO' : 'RAČUN'}
+                </h1>
+                <p className="text-[13px] font-semibold tabular-nums">Št. {fullFiscalNumber}</p>
+                <p className="text-[12px] text-[#63635D]">Datum izdaje: {formatDateTime(issuedAtIso)}</p>
+                <p className="text-[12px] text-[#63635D]">Blagajnik: {order.operatorName}</p>
+                {order.operatorTaxId && (
+                  <p className="text-[11px] text-[#63635D] font-mono">
+                    {preset.operatorTaxLabel}: {order.operatorTaxId}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {isCreditNote && (
+              <div className="py-1.5 px-3 rounded bg-[#FDECEC] border border-[#AD3030]/20 text-[#AD3030] font-bold text-[12px] uppercase tracking-wide">
+                Storno račun / dobropis
+                {order.originalOrderNumber ? ` · izvorni račun ${order.originalOrderNumber}` : ''}
+              </div>
+            )}
+
+            {/* Buyer / customer */}
+            <div className="grid grid-cols-2 gap-6 text-[12px]">
+              <div>
+                <div className="text-[10px] uppercase tracking-wide text-[#63635D] mb-1">
+                  {order.isB2bInvoice ? 'Kupec (R1)' : 'Stranka'}
+                </div>
+                {order.isB2bInvoice ? (
+                  <>
+                    <div className="font-semibold">{order.buyerCompanyName || '—'}</div>
+                    {order.buyerAddress && <div className="text-[#63635D]">{order.buyerAddress}</div>}
+                    {order.buyerTaxId && (
+                      <div className="font-mono">
+                        {country === 'HR' ? 'OIB' : 'ID za DDV'}: {order.buyerTaxId}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div>{order.customerName || 'Končni potrošnik'}</div>
+                )}
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] uppercase tracking-wide text-[#63635D] mb-1">
+                  Postrežba
+                </div>
+                <div className="font-semibold">
+                  {order.type === 'dine_in' ? `Miza ${order.tableNumber ?? '—'}` : 'Za s seboj'}
+                </div>
+                {order.purchaseOrderNumber && (
+                  <div className="text-[12px] text-[#825400] font-semibold">
+                    Naročilnica: {order.purchaseOrderNumber}
+                  </div>
+                )}
+                {order.paymentStatus !== 'paid' && !isCreditNote && (
+                  <div className="text-[11px] text-[#825400]">
+                    Način plačila: kasnejše plačilo (odprto {formatCents(Math.max(0, order.totalDueCents - order.amountPaidCents))})
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Lines table */}
+            <table className="w-full text-[11px] border-collapse">
+              <thead>
+                <tr className="border-b border-[#282824] text-left">
+                  <th className="py-1.5 pr-2 font-semibold">#</th>
+                  <th className="py-1.5 pr-2 font-semibold">Naziv</th>
+                  <th className="py-1.5 pr-2 font-semibold text-right">Kol.</th>
+                  <th className="py-1.5 pr-2 font-semibold text-right">Cena (bruto)</th>
+                  <th className="py-1.5 pr-2 font-semibold text-right">Popust</th>
+                  <th className="py-1.5 pr-2 font-semibold text-right">DDV %</th>
+                  <th className="py-1.5 pr-2 font-semibold text-right">Neto</th>
+                  <th className="py-1.5 pr-2 font-semibold text-right">DDV</th>
+                  <th className="py-1.5 font-semibold text-right">Bruto</th>
+                </tr>
+              </thead>
+              <tbody>
+                {a4Rows.map((row, idx) => (
+                  <tr key={row.line.id} className="border-b border-[#DEDFD8] align-top">
+                    <td className="py-1.5 pr-2 tabular-nums">{idx + 1}.</td>
+                    <td className="py-1.5 pr-2">
+                      <span className="font-medium">{row.line.nameSnapshot}</span>
+                      {row.line.selectedModifiers.length > 0 && (
+                        <span className="block text-[10px] text-[#63635D]">
+                          {row.line.selectedModifiers.map((mod) => mod.optionName).join(', ')}
+                        </span>
+                      )}
+                      {row.line.lineNote && (
+                        <span className="block text-[10px] text-[#63635D] italic">
+                          {row.line.lineNote}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{row.line.quantity}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">
+                      {formatCents(row.line.unitPriceCentsSnapshot)}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">
+                      {row.line.lineDiscountCents > 0
+                        ? `−${formatCents(row.line.lineDiscountCents)}`
+                        : '—'}
+                    </td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{row.rate} %</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{formatCents(row.net)}</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{formatCents(row.tax)}</td>
+                    <td className="py-1.5 text-right tabular-nums font-semibold">
+                      {isCreditNote ? `−${formatCents(row.gross)}` : formatCents(row.gross)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {/* Totals + VAT summary */}
+            <div className="grid grid-cols-2 gap-6 text-[12px]">
+              <div className="border border-[#DEDFD8] rounded p-3 flex flex-col gap-1">
+                <div className="text-[10px] uppercase tracking-wide text-[#63635D] mb-1">
+                  Rekapitulacija davka
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span>Osnova {reducedRate} %</span>
+                  <span className="tabular-nums">{formatCents(order.taxReducedBaseCents)}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span>DDV {reducedRate} %</span>
+                  <span className="tabular-nums">{formatCents(order.taxReducedCents)}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span>Osnova {standardRate} %</span>
+                  <span className="tabular-nums">{formatCents(order.taxStandardBaseCents)}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span>DDV {standardRate} %</span>
+                  <span className="tabular-nums">{formatCents(order.taxStandardCents)}</span>
+                </div>
+                <div className="flex justify-between gap-2 pt-1 border-t border-[#DEDFD8] font-semibold">
+                  <span>Skupaj DDV</span>
+                  <span className="tabular-nums">{formatCents(order.taxCents)}</span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div className="flex justify-between gap-2">
+                  <span>Vmesni seštevek</span>
+                  <span className="tabular-nums">{formatCents(order.subtotalCents)}</span>
+                </div>
+                {order.discountCents > 0 && (
+                  <div className="flex justify-between gap-2 text-[#AD3030]">
+                    <span>Popust</span>
+                    <span className="tabular-nums">−{formatCents(order.discountCents)}</span>
+                  </div>
+                )}
+                {order.serviceChargeCents > 0 && (
+                  <div className="flex justify-between gap-2">
+                    <span>Postrežnina</span>
+                    <span className="tabular-nums">{formatCents(order.serviceChargeCents)}</span>
+                  </div>
+                )}
+                <div className="flex justify-between gap-2 text-[15px] font-bold pt-1.5 border-t-2 border-[#282824]">
+                  <span>{isCreditNote ? 'Skupaj dobropis' : 'ZA PLAČILO'}</span>
+                  <span className="tabular-nums">
+                    {isCreditNote ? '−' : ''}
+                    {formatCents(order.totalDueCents)}
+                  </span>
+                </div>
+                {order.payments.map((payment) => (
+                  <div key={payment.id} className="flex justify-between gap-2 text-[11px] text-[#63635D]">
+                    <span>Plačano ({payment.method === 'cash' ? 'gotovina' : 'kartica'})</span>
+                    <span className="tabular-nums">{formatCents(payment.amountCents)}</span>
+                  </div>
+                ))}
+                {!isCreditNote && order.amountPaidCents < order.totalDueCents && (
+                  <div className="flex justify-between gap-2 text-[11px] text-[#825400] font-semibold">
+                    <span>Odprto za plačilo</span>
+                    <span className="tabular-nums">
+                      {formatCents(Math.max(0, order.totalDueCents - order.amountPaidCents))}
+                    </span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Fiscal codes */}
+            <div className="border-t border-[#DEDFD8] pt-3 flex items-start justify-between gap-6">
+              <div className="text-[10px] text-[#63635D] space-y-1 break-all font-mono flex-1">
+                <div>
+                  <span className="font-semibold text-[#282824]">{preset.code1Label}:</span> {zoi}
+                </div>
+                <div>
+                  <span className="font-semibold text-[#282824]">{preset.code2Label}:</span>{' '}
+                  {eor ? eor : 'Čaka na naknadno potrditev'}
+                </div>
+                <div className="pt-1 font-sans text-[10px] text-[#63635D]">
+                  {settings.receiptFooter}
+                </div>
+              </div>
+              <ReceiptQrCode payload={qrPayload} size={104} label={`Preverjanje · ${preset.verifyAppName}`} />
+            </div>
+          </div>
+        ) : (
         <div
           className={`p-6 overflow-y-auto font-sans tabular-nums text-[#282824] flex flex-col gap-4 print-root ${
             settings.printerPaperWidth === '58mm' ? 'print-58mm text-[12px]' : 'text-[13px]'
@@ -408,6 +666,7 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose }: Re
             <p className="text-[10px] text-[#63635D]/80 mt-2">markecpos · {preset.shortLabel}</p>
           </div>
         </div>
+        )}
 
         {/* Action Button (Hidden on print) */}
         <div className="p-3 border-t border-[#DEDFD8] bg-[#F7F6F3] flex justify-end no-print">

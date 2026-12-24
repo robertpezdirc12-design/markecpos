@@ -36,6 +36,61 @@ export interface DailyNetRow {
   checks: number;
 }
 
+export interface OperatorSalesRow {
+  operatorId: string;
+  operatorName: string;
+  checks: number;
+  netCents: number;
+  cashCents: number;
+  cardCents: number;
+  tipsCents: number;
+  refundsCents: number;
+  avgCheckCents: number;
+}
+
+/** Prodaja po operaterjih za izbrano obdobje (zaključeni računi, vključno s storni). */
+export function buildOperatorSalesRows(orders: Order[]): OperatorSalesRow[] {
+  const map = new Map<string, OperatorSalesRow>();
+  for (const o of orders) {
+    const id = o.operatorId || o.operatorName || 'neznan';
+    let row = map.get(id);
+    if (!row) {
+      row = {
+        operatorId: id,
+        operatorName: o.operatorName || 'Neznan operater',
+        checks: 0,
+        netCents: 0,
+        cashCents: 0,
+        cardCents: 0,
+        tipsCents: 0,
+        refundsCents: 0,
+        avgCheckCents: 0,
+      };
+      map.set(id, row);
+    }
+    const orderNet =
+      o.documentType === 'credit_note'
+        ? o.totalDueCents
+        : Math.max(0, o.subtotalCents - o.discountCents);
+    row.netCents += orderNet;
+    if (o.documentType !== 'credit_note') row.checks += 1;
+    for (const p of o.payments) {
+      if (p.method === 'card_demo') {
+        row.cardCents += p.amountCents;
+        row.tipsCents += p.tipCents || 0;
+      } else {
+        row.cashCents += p.amountCents;
+      }
+    }
+    for (const r of o.refunds) row.refundsCents += r.amountCents;
+  }
+  const rows = Array.from(map.values());
+  for (const row of rows) {
+    row.avgCheckCents = row.checks > 0 ? Math.round(row.netCents / row.checks) : 0;
+  }
+  return rows.sort((a, b) => b.netCents - a.netCents || a.operatorName.localeCompare(b.operatorName));
+}
+
 export interface ReasonRow {
   reason: string;
   count: number;
@@ -598,5 +653,34 @@ export function generateReportCSV(
     guard++;
   }
 
+  return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+}
+
+/** CSV izvoz zbirnega poročila po operaterjih za izbrano obdobje. */
+export function generateOperatorReportCSV(
+  allOrders: Order[],
+  fromKey: string,
+  toKey: string
+): string {
+  const headers = [
+    'Operater',
+    'Računi',
+    'Neto prodaja',
+    'Gotovina',
+    'Kartica',
+    'Napitnine',
+    'Vračila',
+    'Povprečen račun',
+  ];
+  const rows = buildOperatorSalesRows(closedOrdersInRange(allOrders, fromKey, toKey)).map((r) => [
+    r.operatorName,
+    String(r.checks),
+    (r.netCents / 100).toFixed(2),
+    (r.cashCents / 100).toFixed(2),
+    (r.cardCents / 100).toFixed(2),
+    (r.tipsCents / 100).toFixed(2),
+    (r.refundsCents / 100).toFixed(2),
+    (r.avgCheckCents / 100).toFixed(2),
+  ]);
   return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
 }

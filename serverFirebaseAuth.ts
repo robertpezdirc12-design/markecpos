@@ -1,7 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Request } from 'express';
 
 export interface VerifiedFirebaseUser {
   uid: string;
@@ -14,17 +13,45 @@ const CERTS_URL =
 
 let cachedCerts: { map: Record<string, string>; expiresAt: number } | null = null;
 let cachedProjectId: string | null = null;
+let cachedDatabaseId: string | null = null;
 
-function getFirebaseProjectId(): string {
-  if (cachedProjectId) return cachedProjectId;
-  const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
-  const raw = fs.readFileSync(configPath, 'utf8');
-  const parsed = JSON.parse(raw) as { projectId?: string };
-  if (!parsed.projectId) {
-    throw new Error('Missing projectId in firebase-applet-config.json');
+function readAppletConfig(): { projectId?: string; firestoreDatabaseId?: string } {
+  try {
+    const configPath = path.resolve(process.cwd(), 'firebase-applet-config.json');
+    const raw = fs.readFileSync(configPath, 'utf8');
+    return JSON.parse(raw) as { projectId?: string; firestoreDatabaseId?: string };
+  } catch {
+    return {};
   }
-  cachedProjectId = parsed.projectId;
+}
+
+export function getFirebaseProjectId(): string {
+  if (cachedProjectId) return cachedProjectId;
+  const envId = (process.env.FIREBASE_PROJECT_ID || '').trim();
+  if (envId) {
+    cachedProjectId = envId;
+    return cachedProjectId;
+  }
+  const parsed = readAppletConfig();
+  if (parsed.projectId) {
+    cachedProjectId = parsed.projectId;
+    return cachedProjectId;
+  }
+  // Public fallback matching firebase-applet-config.json (used when the file is not bundled)
+  cachedProjectId = 'gen-lang-client-0922424526';
   return cachedProjectId;
+}
+
+export function getFirestoreDatabaseId(): string {
+  if (cachedDatabaseId) return cachedDatabaseId;
+  const envId = (process.env.FIRESTORE_DATABASE_ID || '').trim();
+  if (envId) {
+    cachedDatabaseId = envId;
+    return cachedDatabaseId;
+  }
+  const parsed = readAppletConfig();
+  cachedDatabaseId = parsed.firestoreDatabaseId || '(default)';
+  return cachedDatabaseId;
 }
 
 async function fetchGooglePublicCerts(): Promise<Record<string, string>> {
@@ -51,10 +78,8 @@ function decodeBase64UrlJson<T>(segment: string): T {
   return JSON.parse(json) as T;
 }
 
-export async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedFirebaseUser | null> {
-  const authHeader = req.headers.authorization || '';
-  if (!authHeader.startsWith('Bearer ')) return null;
-  const token = authHeader.slice('Bearer '.length).trim();
+export async function verifyFirebaseIdToken(token: string | null): Promise<VerifiedFirebaseUser | null> {
+  if (!token) return null;
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
@@ -103,4 +128,13 @@ export async function verifyFirebaseBearerToken(req: Request): Promise<VerifiedF
   } catch {
     return null;
   }
+}
+
+export async function verifyFirebaseBearerToken(req: {
+  headers?: Record<string, string | string[] | undefined>;
+}): Promise<VerifiedFirebaseUser | null> {
+  const raw = req.headers?.authorization;
+  const authHeader = Array.isArray(raw) ? raw[0] || '' : raw || '';
+  if (!authHeader.startsWith('Bearer ')) return null;
+  return verifyFirebaseIdToken(authHeader.slice('Bearer '.length).trim());
 }

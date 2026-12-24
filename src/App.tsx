@@ -29,6 +29,8 @@ import { ShiftsView } from './components/ShiftsView';
 import { SettingsView } from './components/SettingsView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { AttendanceModal } from './components/attendance/AttendanceModal';
+import { ManagerPinDialog } from './components/ManagerPinDialog';
+import { getOperatorPermissions } from './lib/permissions';
 import { Toast, ToastMessage } from './components/Toast';
 
 const Landing = lazy(() =>
@@ -118,6 +120,7 @@ export function App() {
     saveTablesBatch,
     saveOrder,
     issueStornoCreditNote,
+    reopenInvoiceAsDraft,
     syncFiscalQueue,
     createDraftOrder,
     openShift,
@@ -161,6 +164,13 @@ export function App() {
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [reportsPinOpen, setReportsPinOpen] = useState(false);
+  const [reportsUnlocked, setReportsUnlocked] = useState(false);
+
+  useEffect(() => {
+    setReportsUnlocked(false);
+    setReportsPinOpen(false);
+  }, [activeOperator.id]);
 
   const activeAttendanceRecord = useMemo(() => {
     return attendance.find(
@@ -508,6 +518,89 @@ export function App() {
     }
   };
 
+  const handleIssuePurchaseOrderForOrder = (
+    sourceOrder: Order,
+    buyerDetails: {
+      isB2bInvoice: boolean;
+      buyerCompanyName: string | null;
+      buyerTaxId: string | null;
+      buyerAddress: string | null;
+    },
+    purchaseOrderNumber: string
+  ): Order => {
+    if (!ensureSalesAllowed()) return sourceOrder;
+    const nowIso = new Date().toISOString();
+    const workTimeEval = evaluateWorkTimeControl(activeOperator, attendance, nowIso, settings);
+    if (workTimeEval.blocked) {
+      showToast(
+        `Računa ni mogoče izdati: ${workTimeEval.violations.map((v) => v.message).join(' ')}`,
+        'error'
+      );
+      return sourceOrder;
+    }
+    if (workTimeEval.warning) {
+      showToast(
+        `Opozorilo delovnega časa: ${workTimeEval.violations.map((v) => v.message).join(' ')}`,
+        'warning'
+      );
+    }
+    const poLabel = purchaseOrderNumber ? ` (naročilnica ${purchaseOrderNumber})` : '';
+    const closedOrder: Order = {
+      ...sourceOrder,
+      ...buyerDetails,
+      purchaseOrderNumber: purchaseOrderNumber || null,
+      serviceStatus: 'closed',
+      closedAt: nowIso,
+      timeline: [
+        ...sourceOrder.timeline,
+        {
+          timestamp: nowIso,
+          description: `Izdan račun z naročilnico${poLabel} — kasnejše plačilo · R1: ${
+            buyerDetails.buyerCompanyName || 'kupec'
+          }`,
+          operatorName: activeOperator.name,
+        },
+      ],
+    };
+    const savedClosed = saveOrder(closedOrder);
+
+    if (savedClosed.type === 'dine_in' && savedClosed.tableNumber !== null) {
+      const table = tables.find((t) => t.number === savedClosed.tableNumber);
+      const otherOpenOnTable = orders.find(
+        (o) =>
+          o.id !== savedClosed.id &&
+          o.type === 'dine_in' &&
+          o.tableNumber === savedClosed.tableNumber &&
+          o.serviceStatus !== 'closed' &&
+          o.serviceStatus !== 'canceled'
+      );
+      if (table) {
+        if (otherOpenOnTable) {
+          saveTable({ ...table, currentOrderId: otherOpenOnTable.id });
+        } else {
+          saveTable({
+            ...table,
+            status: 'needs_cleaning',
+            currentOrderId: null,
+            currentGuestCount: null,
+            seatedAt: null,
+          });
+        }
+      }
+    }
+
+    showToast(
+      `Račun ${savedClosed.orderNumber} izdan na naročilnico${poLabel} — kasnejše plačilo.`,
+      'success'
+    );
+    if (currentOrder.id === savedClosed.id) {
+      const newDraft = createDraftOrder('dine_in', null, 2);
+      setCurrentOrder(newDraft);
+      setCurrentRegisterOrderId(newDraft.id);
+    }
+    return savedClosed;
+  };
+
   const handleOrderUpdateFromList = (updated: Order) => {
     const prev = orders.find((o) => o.id === updated.id);
     const saved = saveOrder(updated);
@@ -761,6 +854,7 @@ export function App() {
               onSendOrder={handleSendOrder}
               onSplitOrder={handleSplitOrderByItems}
               onCloseOrder={handleCloseOrder}
+              onIssuePurchaseOrder={handleIssuePurchaseOrderForOrder}
               onOpenReceipt={(ord) => setReceiptOrder(ord)}
               onShowToast={showToast}
             />
@@ -776,7 +870,12 @@ export function App() {
               onSelectOrderForRegister={handleSelectOrderForRegister}
               onUpdateOrder={handleOrderUpdateFromList}
               onCloseOrder={handleCloseOrder}
-              onIssueStorno={(ord, reason) => issueStornoCreditNote(ord, reason)}
+              onIssueStorno={(ord, reason, approvedBy) =>
+                issueStornoCreditNote(ord, reason, approvedBy)
+              }
+              onReopenInvoice={(ord, reason, approvedBy) =>
+                reopenInvoiceAsDraft(ord, reason, approvedBy)
+              }
               onSyncFiscalQueue={(ids) => syncFiscalQueue(ids)}
               onOpenReceipt={(ord) => setReceiptOrder(ord)}
               onShowToast={showToast}
@@ -884,19 +983,41 @@ export function App() {
             />
           )}
 
-          {route.nav === 'reports' && (
-            <Suspense fallback={null}>
-              <ReportsView
-                orders={orders}
-                orderHistory={orderHistory}
-                shifts={shifts}
-                menuItems={menuItems}
-                categories={categories}
-                settings={settings}
-                initialZOpen={Boolean(route.zReportToday)}
-              />
-            </Suspense>
-          )}
+          {route.nav === 'reports' &&
+            (getOperatorPermissions(activeOperator).reports || reportsUnlocked ? (
+              <Suspense fallback={null}>
+                <ReportsView
+                  orders={orders}
+                  orderHistory={orderHistory}
+                  shifts={shifts}
+                  menuItems={menuItems}
+                  categories={categories}
+                  settings={settings}
+                  initialZOpen={Boolean(route.zReportToday)}
+                />
+              </Suspense>
+            ) : (
+              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-3">
+                <h1
+                  id="view-title"
+                  tabIndex={-1}
+                  className="font-serif font-semibold text-[24px] leading-tight text-[#282824] focus:outline-none"
+                >
+                  Poročila so zaklenjena
+                </h1>
+                <p className="text-[13px] text-[#63635D] max-w-md">
+                  Operater {activeOperator.name} nima pravice za ogled poročil. Dostop lahko
+                  odobri vodja s svojo PIN kodo.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setReportsPinOpen(true)}
+                  className="h-[42px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609]"
+                >
+                  Odobri dostop (PIN vodje)
+                </button>
+              </div>
+            ))}
 
           {route.nav === 'shifts' && (
             <ShiftsView
@@ -971,6 +1092,18 @@ export function App() {
         onAddWorkTimeEntry={addWorkTimeEntry}
         onDeleteWorkTimeEntry={deleteWorkTimeEntry}
         onShowToast={showToast}
+      />
+
+      <ManagerPinDialog
+        open={reportsPinOpen}
+        actionSummary={`Dostop do poročil (${activeOperator.name})`}
+        operators={operators}
+        onApprove={(mgr) => {
+          setReportsPinOpen(false);
+          setReportsUnlocked(true);
+          showToast(`Dostop do poročil je odobril/a ${mgr}.`, 'success');
+        }}
+        onCancel={() => setReportsPinOpen(false)}
       />
 
       <Toast toasts={toasts} onDismiss={removeToast} />

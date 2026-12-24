@@ -30,6 +30,7 @@ interface PaymentDialogProps {
     buyerDetails?: BuyerDetails,
     approvedBy?: string | null
   ) => Order | null;
+  onIssuePurchaseOrder?: (buyerDetails: BuyerDetails, purchaseOrderNumber: string) => Order;
   onOpenReceipt: (order: Order) => void;
 }
 
@@ -75,10 +76,14 @@ export function PaymentDialog({
   onClose,
   onRecordPayment,
   onIssueNonFiscalDocument,
+  onIssuePurchaseOrder,
   onOpenReceipt,
 }: PaymentDialogProps) {
   const [settlementMode, setSettlementMode] = useState<'fiscal' | 'non_fiscal'>('fiscal');
   const [nonFiscalKind, setNonFiscalKind] = useState<NonFiscalKind>('internal_consumption');
+  const [isPurchaseOrder, setIsPurchaseOrder] = useState(false);
+  const [purchaseOrderNumber, setPurchaseOrderNumber] = useState('');
+  const [completedPurchaseOrder, setCompletedPurchaseOrder] = useState(false);
   const [recipientNote, setRecipientNote] = useState('');
   const [pinRequest, setPinRequest] = useState<{
     summary: string;
@@ -117,6 +122,9 @@ export function PaymentDialog({
       setRecipientNote('');
       setPinRequest(null);
       setCompletedNonFiscalKind(null);
+      setIsPurchaseOrder(false);
+      setPurchaseOrderNumber('');
+      setCompletedPurchaseOrder(false);
       setActiveTab('card_demo');
       setTenderedCents(remainingBalanceCents);
       setTenderedInput((remainingBalanceCents / 100).toFixed(2).replace('.', ','));
@@ -329,6 +337,25 @@ export function PaymentDialog({
     setIsCompleted(true);
   };
 
+  const handleIssuePurchaseOrder = () => {
+    setErrorMessage(null);
+    if (!onIssuePurchaseOrder) return;
+    if (!isB2b) {
+      setErrorMessage('Naročilnica je možna le pri računu na podjetje (originalni račun).');
+      return;
+    }
+    const buyerCheck = validateAndBuildBuyerDetails();
+    if (buyerCheck.ok === false || !buyerCheck.details) {
+      setErrorMessage(buyerCheck.ok === false ? buyerCheck.error : 'Vnesite podatke kupca.');
+      return;
+    }
+    const saved = onIssuePurchaseOrder(buyerCheck.details, purchaseOrderNumber.trim());
+    setCompletedOrder(saved);
+    setCompletedPaidCents(0);
+    setCompletedPurchaseOrder(true);
+    setIsCompleted(true);
+  };
+
   const selectedNonFiscalOpt =
     NON_FISCAL_OPTIONS.find((o) => o.kind === nonFiscalKind) || NON_FISCAL_OPTIONS[0];
 
@@ -389,11 +416,13 @@ export function PaymentDialog({
           <div className="px-6 py-4 border-b border-[#DEDFD8] flex items-center justify-between bg-[#F7F6F3]">
             <div>
               <h3 className="font-semibold text-[17px] text-[#282824]">
-                {isCompleted
-                  ? completedNonFiscalKind
-                    ? 'Dokument izdan'
-                    : 'Plačilo zaključeno'
-                  : 'Sprejem plačila ali dokumenta'}
+                                  {isCompleted
+                    ? completedPurchaseOrder
+                      ? 'Račun z naročilnico izdan'
+                      : completedNonFiscalKind
+                      ? 'Dokument izdan'
+                      : 'Plačilo zaključeno'
+                    : 'Sprejem plačila ali dokumenta'}
               </h3>
               <p className="text-[13px] text-[#63635D]">
                 Naročilo {(completedOrder || order).orderNumber} •{' '}
@@ -416,10 +445,20 @@ export function PaymentDialog({
               </div>
               <div>
                 <h4 className="text-[20px] font-bold text-[#282824]">
-                  {completedNonFiscalKind ? 'Negotovinski dokument izdan' : 'Plačilo zabeleženo'}
+                  {completedPurchaseOrder
+                    ? 'Račun na naročilnico izdan'
+                    : completedNonFiscalKind
+                    ? 'Negotovinski dokument izdan'
+                    : 'Plačilo zabeleženo'}
                 </h4>
                 <p className="text-[14px] text-[#63635D] mt-1">
-                  {completedNonFiscalKind
+                  {completedPurchaseOrder
+                    ? `Kasnejše plačilo · ${formatCents((completedOrder || order).totalDueCents)}${
+                        (completedOrder || order).purchaseOrderNumber
+                          ? ` · naročilnica ${(completedOrder || order).purchaseOrderNumber}`
+                          : ''
+                      }`
+                    : completedNonFiscalKind
                     ? `${
                         NON_FISCAL_OPTIONS.find((o) => o.kind === completedNonFiscalKind)?.label ||
                         'Dokument'
@@ -450,6 +489,10 @@ export function PaymentDialog({
                 {completedNonFiscalKind ? (
                   <div className="text-[11px] text-[#256044] mt-2 border-t border-[#DEDFD8] pt-2">
                     Zaloga je posodobljena, naročilo je zaključeno brez FURS/CIS davčne potrditve.
+                  </div>
+                ) : completedPurchaseOrder ? (
+                  <div className="text-[11px] text-[#825400] mt-2 border-t border-[#DEDFD8] pt-2">
+                    Račun je izdan. Plačilo lahko kasneje zabeležite v Naročilih (gumb »Zabeleži plačilo«).
                   </div>
                 ) : (
                   <div className="text-[11px] text-[#825400] mt-2 border-t border-[#DEDFD8] pt-2">
@@ -540,7 +583,13 @@ export function PaymentDialog({
                 <div className="rounded-lg border border-[#DEDFD8] bg-[#F7F6F3] overflow-hidden">
                   <button
                     type="button"
-                    onClick={() => setIsB2b((prev) => !prev)}
+                    onClick={() =>
+                      setIsB2b((prev) => {
+                        const next = !prev;
+                        if (!next) setIsPurchaseOrder(false);
+                        return next;
+                      })
+                    }
                     className="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-[#ecebe6] transition-colors"
                     aria-expanded={isB2b}
                   >
@@ -598,6 +647,42 @@ export function PaymentDialog({
                           className="h-[38px] px-3 w-full rounded-md border border-[#DEDFD8] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
                         />
                       </div>
+                      {settlementMode === 'fiscal' && (
+                        <div className="sm:col-span-2 mt-1 pt-2.5 border-t border-[#DEDFD8] flex flex-col gap-2">
+                          <label className="flex items-start gap-2 text-[13px] font-medium text-[#282824] cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isPurchaseOrder}
+                              onChange={(e) => {
+                                setIsPurchaseOrder(e.target.checked);
+                                setErrorMessage(null);
+                              }}
+                              className="mt-0.5 accent-[#3D580B]"
+                            />
+                            <span>
+                              Naročilnica (kasnejše plačilo)
+                              <span className="block text-[11px] font-normal text-[#63635D]">
+                                Račun se izda brez plačila; plačilo se zabeleži kasneje.
+                              </span>
+                            </span>
+                          </label>
+                          {isPurchaseOrder && (
+                            <div>
+                              <label className="text-[11px] font-medium text-[#63635D] block mb-1">
+                                Številka naročilnice (neobvezno)
+                              </label>
+                              <input
+                                type="text"
+                                maxLength={64}
+                                value={purchaseOrderNumber}
+                                onChange={(e) => setPurchaseOrderNumber(e.target.value)}
+                                placeholder="npr. NAR-2026-045"
+                                className="h-[38px] px-3 w-full rounded-md border border-[#DEDFD8] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -660,6 +745,24 @@ export function PaymentDialog({
                   >
                     <FileText className="w-4 h-4" />
                     <span>Izdaj dokument ({selectedNonFiscalOpt.label})</span>
+                  </button>
+                </div>
+              ) : isPurchaseOrder ? (
+                <div className="flex flex-col gap-4">
+                  <div className="p-4 rounded-lg bg-[#FFF2D1] border border-[#825400]/25 text-[#825400] text-[13px] flex flex-col gap-1">
+                    <span className="font-bold">Naročilnica — kasnejše plačilo</span>
+                    <span>
+                      Račun na podjetje se izda brez plačila. Znesek ostane neplačan in se
+                      upošteva v prometu; plačilo zabeležite kasneje v Naročilih.
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleIssuePurchaseOrder}
+                    className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
+                  >
+                    <FileText className="w-4 h-4" />
+                    Izdaj račun z naročilnico ({formatCents(currentRemainingCents)})
                   </button>
                 </div>
               ) : (

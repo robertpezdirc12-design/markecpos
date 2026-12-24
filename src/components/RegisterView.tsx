@@ -76,6 +76,16 @@ interface RegisterViewProps {
   onSendOrder: (order: Order, newlySentLines: OrderLine[]) => boolean;
   onSplitOrder: (sourceOrder: Order, moveQtyByLineId: Record<string, number>) => Order;
   onCloseOrder: (order: Order) => void;
+  onIssuePurchaseOrder: (
+    order: Order,
+    buyerDetails: {
+      isB2bInvoice: boolean;
+      buyerCompanyName: string | null;
+      buyerTaxId: string | null;
+      buyerAddress: string | null;
+    },
+    purchaseOrderNumber: string
+  ) => Order;
   onOpenReceipt: (order: Order) => void;
   onShowToast: (msg: string, type?: 'success' | 'warning' | 'error' | 'info') => void;
 }
@@ -99,6 +109,7 @@ export function RegisterView({
   onSendOrder,
   onSplitOrder,
   onCloseOrder,
+  onIssuePurchaseOrder,
   onOpenReceipt,
   onShowToast,
 }: RegisterViewProps) {
@@ -1614,6 +1625,9 @@ export function RegisterView({
         onClose={() => setIsPaymentOpen(false)}
         onRecordPayment={handleRecordPayment}
         onIssueNonFiscalDocument={handleIssueNonFiscal}
+        onIssuePurchaseOrder={(buyerDetails, poNumber) =>
+          onIssuePurchaseOrder(currentOrder, buyerDetails, poNumber)
+        }
         onOpenReceipt={onOpenReceipt}
       />
 

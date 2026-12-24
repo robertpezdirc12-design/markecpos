@@ -14,8 +14,10 @@ import {
   Shift,
 } from '../../types';
 import {
+  buildOperatorSalesRows,
   closedOrdersInRange,
   computePeriodReport,
+  generateOperatorReportCSV,
   generateReportCSV,
   orderBusinessDateKey,
   percentDelta,
@@ -181,17 +183,35 @@ export function ReportsView({
     [orders]
   );
 
-  const handleExportCSV = () => {
-    const csv = generateReportCSV(allOrders, fromKey, toKey, menuItems, categories);
+  const operatorRows = useMemo(
+    () => buildOperatorSalesRows(closedOrdersInRange(allOrders, fromKey, toKey)),
+    [allOrders, fromKey, toKey]
+  );
+
+  const downloadCsv = (csv: string, fileName: string) => {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `porocilo_blagajna_${fromKey}_${toKey}.csv`;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+  };
+
+  const handleExportCSV = () => {
+    downloadCsv(
+      generateReportCSV(allOrders, fromKey, toKey, menuItems, categories),
+      `porocilo_blagajna_${fromKey}_${toKey}.csv`
+    );
+  };
+
+  const handleExportOperatorCSV = () => {
+    downloadCsv(
+      generateOperatorReportCSV(allOrders, fromKey, toKey),
+      `porocilo_operaterji_${fromKey}_${toKey}.csv`
+    );
   };
 
   const kpis = [
@@ -731,6 +751,68 @@ export function ReportsView({
             />
           </ChartCard>
         )}
+
+        {/* Sales by operator (12 cols) */}
+        <section className="lg:col-span-12 bg-white border border-[#DEDFD8] rounded-[12px] p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+            <div>
+              <h2 className="font-sans font-semibold text-[17px] text-[#282824]">
+                Prodaja po operaterjih
+              </h2>
+              <p className="mt-0.5 text-[13px] text-[#63635D]">
+                Zaključeni računi v izbranem obdobju po operaterju, ki je izdal račun (vključno s storni).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleExportOperatorCSV}
+              disabled={operatorRows.length === 0}
+              className="h-[36px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[12px] font-medium flex items-center gap-1.5 hover:bg-[#ecebe6] transition-colors disabled:opacity-40 shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Izvozi CSV
+            </button>
+          </div>
+
+          {operatorRows.length === 0 ? (
+            <p className="text-[13px] text-[#63635D]">V izbranem obdobju ni zaključenih računov.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-[13px] tabular-nums min-w-[720px]">
+                <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] text-[#63635D]">
+                  <tr>
+                    <th className="py-2.5 px-3">Operater</th>
+                    <th className="py-2.5 px-3 text-right">Računi</th>
+                    <th className="py-2.5 px-3 text-right">Neto prodaja</th>
+                    <th className="py-2.5 px-3 text-right">Gotovina</th>
+                    <th className="py-2.5 px-3 text-right">Kartica</th>
+                    <th className="py-2.5 px-3 text-right">Napitnine</th>
+                    <th className="py-2.5 px-3 text-right">Vračila</th>
+                    <th className="py-2.5 px-3 text-right">Povp. račun</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#DEDFD8]">
+                  {operatorRows.map((row) => (
+                    <tr key={row.operatorId}>
+                      <td className="py-2.5 px-3 font-medium text-[#282824]">{row.operatorName}</td>
+                      <td className="py-2.5 px-3 text-right">{row.checks}</td>
+                      <td className="py-2.5 px-3 text-right font-semibold text-[#282824]">
+                        {formatCents(row.netCents)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">{formatCents(row.cashCents)}</td>
+                      <td className="py-2.5 px-3 text-right">{formatCents(row.cardCents)}</td>
+                      <td className="py-2.5 px-3 text-right">{formatCents(row.tipsCents)}</td>
+                      <td className="py-2.5 px-3 text-right text-[#AD3030]">
+                        {row.refundsCents > 0 ? formatCents(row.refundsCents) : '—'}
+                      </td>
+                      <td className="py-2.5 px-3 text-right">{formatCents(row.avgCheckCents)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
         {/* Discounts, comps & voids (12 cols) */}
         <section className="lg:col-span-12 bg-white border border-[#DEDFD8] rounded-[12px] p-5 space-y-4">

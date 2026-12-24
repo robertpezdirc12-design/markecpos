@@ -6,6 +6,13 @@ import {
   validateTaxId,
 } from '../lib/fiscal';
 import {
+  getOperatorPermissions,
+  PERMISSION_KEYS,
+  PERMISSION_META,
+  ROLE_DEFAULT_PERMISSIONS,
+  type PermissionKey,
+} from '../lib/permissions';
+import {
   deleteTenantCertificateRemote,
   fetchFiscalServerStatus,
   FiscalServerStatus,
@@ -193,6 +200,9 @@ export function SettingsView({
   const [opMaxAnnualOvertime, setOpMaxAnnualOvertime] = useState('170');
   const [opTrackStart, setOpTrackStart] = useState('');
   const [opNoTransport, setOpNoTransport] = useState(false);
+  const [opPermissions, setOpPermissions] = useState<Record<PermissionKey, boolean>>(
+    ROLE_DEFAULT_PERMISSIONS.server
+  );
 
   // Reset confirmation state
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
@@ -556,6 +566,7 @@ export function SettingsView({
       setOpMaxAnnualOvertime(String(op.maxAnnualOvertimeHours ?? 170));
       setOpTrackStart(op.workTimeTrackStartDate || '');
       setOpNoTransport(Boolean(op.noPaidTransport));
+      setOpPermissions(getOperatorPermissions(op));
     } else {
       setEditingOp(null);
       setOpName('');
@@ -569,6 +580,7 @@ export function SettingsView({
       setOpMaxAnnualOvertime('170');
       setOpTrackStart('');
       setOpNoTransport(false);
+      setOpPermissions({ ...ROLE_DEFAULT_PERMISSIONS.server });
     }
     setPinError('');
     setShowPin(false);
@@ -612,6 +624,7 @@ export function SettingsView({
               ),
               workTimeTrackStartDate: opTrackStart.trim() ? opTrackStart.trim() : undefined,
               noPaidTransport: opNoTransport,
+              permissions: { ...opPermissions },
             }
           : o
       );
@@ -633,6 +646,7 @@ export function SettingsView({
         ),
         workTimeTrackStartDate: opTrackStart.trim() ? opTrackStart.trim() : undefined,
         noPaidTransport: opNoTransport,
+        permissions: { ...opPermissions },
         active: true,
       };
       updated = [...operators, newOp];
@@ -1898,13 +1912,47 @@ export function SettingsView({
                 </label>
                 <select
                   value={opRole}
-                  onChange={(e) => setOpRole(e.target.value as any)}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as Operator['role'];
+                    setOpRole(nextRole);
+                    setOpPermissions({ ...ROLE_DEFAULT_PERMISSIONS[nextRole] });
+                  }}
                   className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px] bg-white"
                 >
                   <option value="server">Natakar</option>
                   <option value="cashier">Blagajnik</option>
                   <option value="manager">Vodja</option>
                 </select>
+              </div>
+
+              <div className="rounded-lg border border-[#DEDFD8] bg-[#F7F6F3] p-3 flex flex-col gap-2">
+                <div>
+                  <span className="font-medium text-[#282824] block">Pravice operaterja</span>
+                  <span className="text-[11px] text-[#63635D]">
+                    Brez pravice lahko dejanje odobri vodja s svojo PIN kodo.
+                  </span>
+                </div>
+                {PERMISSION_KEYS.map((key) => (
+                  <label
+                    key={key}
+                    className="flex items-start gap-2 text-[13px] text-[#282824] cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={opPermissions[key]}
+                      onChange={(e) =>
+                        setOpPermissions((prev) => ({ ...prev, [key]: e.target.checked }))
+                      }
+                      className="mt-0.5 accent-[#3D580B]"
+                    />
+                    <span>
+                      {PERMISSION_META[key].label}
+                      <span className="block text-[11px] text-[#63635D]">
+                        {PERMISSION_META[key].description}
+                      </span>
+                    </span>
+                  </label>
+                ))}
               </div>
 
               <div>

@@ -139,7 +139,7 @@ service cloud.firestore {
           'totalDueCents', 'amountPaidCents', 'refundedAmountCents',
           'payments', 'refunds', 'timeline', 'reservationId',
           'settlementKind', 'courseCalled', 'correctedFromOrderId',
-          'correctedFromOrderNumber', 'recipientNote', 'updatedAt'
+          'correctedFromOrderNumber', 'recipientNote', 'purchaseOrderNumber', 'updatedAt'
         ])
         && isValidStr(data.orderNumber, 1, 64)
         && data.serviceStatus in ['draft', 'sent', 'preparing', 'ready', 'served', 'closed', 'canceled']
@@ -163,6 +163,7 @@ service cloud.firestore {
         && isValidOptStr(data, 'correctedFromOrderId', 128)
         && isValidOptStr(data, 'correctedFromOrderNumber', 80)
         && isValidOptStr(data, 'recipientNote', 240)
+        && isValidOptStr(data, 'purchaseOrderNumber', 64)
         && isValidOptStr(data, 'buyerCompanyName', 160)
         && isValidOptStr(data, 'buyerTaxId', 32)
         && isValidOptStr(data, 'buyerAddress', 240)
@@ -360,6 +361,12 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    // Encrypted fiscal certificate vault (used by the Vercel Function when the local FS is ephemeral)
+    match /fiscalVault/{uid} {
+      allow get, create, update, delete: if isOwner(uid);
+      allow list: if false;
+    }
+
     // ---- Workspace Root ----
     match /workspaces/{ownerId} {
       allow get: if isValidId(ownerId) && isOwner(ownerId);
@@ -443,7 +450,8 @@ service cloud.firestore {
               'fiscalStatus', 'fiscalMode', 'fiscalError', 'fiscalSubmittedAt',
               'fiscalRetryCount', 'fiscalQrPayload', 'zoi', 'eor',
               'serviceStatus', 'paymentStatus', 'closedAt',
-              'refunds', 'refundedAmountCents', 'timeline', 'updatedAt'
+              'refunds', 'refundedAmountCents', 'timeline', 'updatedAt',
+              'payments', 'paymentCode', 'amountPaidCents'
             ])
           );
         allow delete: if isValidId(ownerId) && isValidId(orderId) && isOwner(ownerId) && existing().ownerId == request.auth.uid;
