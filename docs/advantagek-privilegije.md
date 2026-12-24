@@ -28,7 +28,7 @@ Dokazi:
 
 | Advantagek | MarkecPOS | Status |
 |---|---|---|
-| Ločene vloge in polna matrika pravic po dejanjih | Vloge `manager`, `cashier`, `server`; privzete pravice po vlogi; 10 pravic: storno, sprememba plačila, ponovni izpis, poročila, popusti, prenos naročil, združevanje, lastna poraba, reprezentanca, dobavnice | **DELNO** — matrika obstaja in je urejena, vendar jo trenutno uporabljamo za izbranega množiča dejanji, ne za vse funkcionalnosti |
+| Ločene vloge in polna matrika pravic po dejanjih | Vloge `manager`, `cashier`, `server`; privzete pravice po vlogi; 11 pravic: storno, sprememba plačila, ponovni izpis, poročila, popusti, gratis/osebja, prenos naročil, združevanje, lastna poraba, reprezentanca, dobavnice | **DELNO** — matrika obstaja in je urejena, vendar jo trenutno uporabljamo za izbranega množiča dejanji, ne za vse funkcionalnosti |
 | Enkratna avtorizacija vodje za občutna dejanja | `ManagerPinDialog` za storno/spremembo plačila/ponovni izpis/poročila; nove pravice za popuste, prenos/združevanje in nefakturirane dokumente | **DELNO** — implementirano za te dejanja; še ni za celoten katalog (npr. urejanje jedilnika, zaloge, rezervacij) |
 | Prijava vodje za posebna dejanja | Vodjinski PIN 4 znamke; po uspehu se dejanje izvede z `approvedBy` | **IMAMO** za implementirane dejanja |
 | Odvisnost pravic od postejših nastavitev (npr. popusti) | Pravice so neodvisne od nastavitev popustov; stroškovni/omejitveni popusti še vedno veljavajo | **DELNO** — pravica in nastavitev sta dva ločena mehanska; pri popustih je zdaj potreben bodisi `discounts` bodisi vodjinski PIN |
@@ -37,7 +37,7 @@ Dokazi:
 - `src/lib/permissions.ts` — meta, privzetosti po vlogah in `getOperatorPermissions`.
 - `src/components/OrdersView.tsx` — prenos/združevanje prek pravice ali vodjinskega PIN-a.
 - `src/components/PaymentDialog.tsx` — interna poraba, reprezentanca in dobavnica prek pravice.
-- `src/components/RegisterView.tsx` — popust na postavko zahteva `discounts` ali vodjinski PIN.
+- `RegisterView`: popust na postavko zahteva `discounts` ali vodjinski PIN; gratis postavka zahteva `comps` ali vodjinski PIN.
 - `src/components/SettingsView.tsx` — preklopi pravic pri urejanju uporabnika.
 
 ## 3. Kaj manjka ali bi ga bilo smiselno dodati
@@ -54,8 +54,8 @@ Dokazi:
 
 - Zaklenjen zaslon pri vklopu aplikacije in zamenjava uporabnika z PIN-om.
 - Hitro prijava za uporabnike v aktivnem delovnem času.
-- 10 pravic z privzetimi vrednostmi po vlogah in možnostjo ročnih odstopkov.
-- Enkratna avtorizacija za: popuste na postavkah, prenos/združevanje naročil ter interno porabo/reprezentanco/dobavnice.
+- 11 pravic z privzetimi vrednostmi po vlogah in možnostjo ročnih odstopkov.
+- Enkratna avtorizacija za: popuste na postavke, gratis postavke, prenos/združevanje naročil ter interno porabo/reprezentanco/dobavnice.
 - Testi za privzetosti pravic in za PIN/hitro prijava.
 - Preverjanje v brskalniku: prijava Maja (1234), zamenjava z Ano (2468), ponovni vklop strani je spet zaklenjen; brez page errorjev.
 

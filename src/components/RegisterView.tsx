@@ -642,9 +642,9 @@ export function RegisterView({
       onShowToast(`Gratis ${compingLine.nameSnapshot}: ${reason}.`, 'info');
     };
 
-    if (activeOperator.role === 'manager') {
-      apply(activeOperator.name);
-    } else {
+    if (activeOperator.role === 'manager' || operatorPerms.comps) {
+          apply(activeOperator.name);
+        } else {
       setPinRequest({
         summary: `Gratis ${compingLine.nameSnapshot} · −${formatCents(compingLine.lineTotalCents)}`,
         onApprove: (mgr) => {
