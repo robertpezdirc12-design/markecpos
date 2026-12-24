@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Order, Shift, Operator, RestaurantSettings, PaymentRecord, SettlementKind } from '../types';
 import { formatCents } from '../storage';
 import { parseEurToCents } from '../lib/totals';
+import { validateB2bBuyerName } from '../lib/b2b';
 import { CreditCard, Banknote, Split, CheckCircle2, AlertTriangle, Printer, X, Building2, FileText, Lock } from 'lucide-react';
 import { getFiscalCountry, validateTaxId } from '../lib/fiscal';
 import { ManagerPinDialog } from './ManagerPinDialog';
@@ -174,10 +175,11 @@ export function PaymentDialog({
       };
     }
     const cleanName = buyerCompanyName.trim();
-    if (!cleanName) {
-      return { ok: false, error: 'Za R1 / račun na podjetje vnesite naziv podjetja.' };
-    }
-    const taxCheck = validateTaxId(fiscalCountry, buyerTaxId);
+        const nameError = validateB2bBuyerName(cleanName);
+        if (nameError) {
+          return { ok: false, error: nameError };
+        }
+            const taxCheck = validateTaxId(fiscalCountry, buyerTaxId);
     if (!taxCheck.valid) {
       return { ok: false, error: taxCheck.message };
     }

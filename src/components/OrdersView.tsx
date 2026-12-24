@@ -10,7 +10,8 @@ import {
   Shift,
   RefundRecord
 } from '../types';
-import { formatCents, formatDateTime, formatTime, foldSearchText } from '../storage';
+import { formatCents, formatDateTime, formatTime } from '../storage';
+import { orderMatchesSearch } from '../lib/search';
 import { parseEurToCents } from '../lib/totals';
 import { OrderTotals } from './OrderTotals';
 import { 
@@ -238,37 +239,11 @@ export function OrdersView({
 
   // Apply search & advanced filters
   const filteredOrders = useMemo(() => {
-    const q = foldSearchText(searchQuery).trim();
-    const queryWords = q ? q.split(/\s+/).filter(Boolean) : [];
+      return tabFilteredOrders.filter((order) => {
+        // Search: match query words across order number, table, customer, and all dish/item names
+        if (!orderMatchesSearch(order, searchQuery)) return false;
 
-    return tabFilteredOrders.filter((order) => {
-      // Search: match query words across order number, table, customer, and all dish/item names
-      if (queryWords.length > 0) {
-        const lineTexts = (order.lines || [])
-          .map((l) => [
-            l.nameSnapshot || '',
-            l.lineNote || '',
-            ...(l.selectedModifiers || []).map((m) => m.optionNameSnapshot || ''),
-          ].join(' '))
-          .join(' ');
-
-        const fullOrderText = foldSearchText([
-          order.orderNumber || '',
-          order.fiscalInvoiceNumber || '',
-          order.tableNumber !== null && order.tableNumber !== undefined
-            ? `miza ${order.tableNumber} m${order.tableNumber} ${order.tableNumber}`
-            : 'za s seboj dostava',
-          order.customerName || '',
-          order.customerTaxId || '',
-          order.prepNote || '',
-          lineTexts,
-        ].join(' '));
-
-        const matchesSearch = queryWords.every((word) => fullOrderText.includes(word));
-        if (!matchesSearch) return false;
-      }
-
-      // Type
+        // Type
       if (typeFilter !== 'all' && order.type !== typeFilter) return false;
 
       // Service status

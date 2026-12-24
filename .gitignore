@@ -8,3 +8,5 @@ certs/
 
 .vercel
 .env*
+
+!.env.example
