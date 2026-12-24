@@ -79,6 +79,7 @@ export interface OperatorPermissions {
   reports: boolean; // dostop do poročil in pregledov
   discounts: boolean; // popusti na postavke
     comps: boolean; // gratis postavke / osebja
+    priceOverride: boolean; // vnos cene pri artiklih s ceno ob prodaji
     transferOrders: boolean; // prenos naročila na drugega operaterja
   mergeOrders: boolean; // združevanje odprtih naročil
   internalConsumption: boolean; // lastna poraba
