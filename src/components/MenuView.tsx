@@ -9,7 +9,7 @@ import {
   DEFAULT_STATION_BY_CATEGORY,
   StockChange,
 } from '../types';
-import { formatCents } from '../storage';
+import { formatCents, foldSearchText } from '../storage';
 import {
   DISH_IMAGES_BASE_URL,
   PHOTO_LIBRARY,
@@ -188,12 +188,12 @@ export function MenuView({
       if (item.archived) return false;
       const matchesCat =
         selectedCategory === 'all' || item.category === selectedCategory;
-      const q = searchQuery.toLowerCase().trim();
+      const q = foldSearchText(searchQuery);
       const matchesSearch =
         !q ||
-        item.name.toLowerCase().includes(q) ||
-        item.code.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q);
+        foldSearchText(item.name).includes(q) ||
+        foldSearchText(item.code).includes(q) ||
+        foldSearchText(item.description).includes(q);
       return matchesCat && matchesSearch;
     });
   }, [menuItems, selectedCategory, searchQuery]);

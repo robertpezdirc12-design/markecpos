@@ -331,6 +331,18 @@ function ensureSeeded(): ReturnType<typeof buildSeed> | null {
   return null;
 }
 
+export function foldSearchText(str: string): string {
+  return (str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/đ/g, 'd')
+    .replace(/č/g, 'c')
+    .replace(/š/g, 's')
+    .replace(/ž/g, 'z')
+    .replace(/ć/g, 'c');
+}
+
 export function formatTime(isoString: string): string {
   try {
     const d = new Date(isoString);

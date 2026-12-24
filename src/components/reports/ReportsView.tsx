@@ -846,8 +846,8 @@ export function ReportsView({
                 {discountRows.map((row) => {
                   const pct =
                     current.grossCents > 0
-                      ? ((row.amount * 100) / current.grossCents).toFixed(1)
-                      : '0.0';
+                      ? ((row.amount * 100) / current.grossCents).toFixed(1).replace('.', ',')
+                      : '0,0';
                   const barW =
                     current.grossCents > 0
                       ? Math.min(100, Math.round((row.amount / Math.max(1, current.discountsTotalCents + current.voidsCents)) * 100))

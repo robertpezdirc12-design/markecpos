@@ -422,6 +422,13 @@ export function ShiftsView({
               </div>
             </div>
           )}
+
+          <div className="p-3 rounded-lg bg-[#FFF2D1]/60 border border-[#825400]/30 text-[12px] text-[#825400] flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#825400]" />
+            <span>
+              <strong>Pojasnilo prometa (bruto vs. neto):</strong> Promet v izmeni prikazuje skupne zbrane izkupičke (bruto plačila: gotovina in kartice), medtem ko poročila prikazujejo neto prihodek po odbitku DDV, popustov in stornov. Razlika predstavlja obračunani DDV in dajatve.
+            </span>
+          </div>
         </div>
       ) : (
         <div className="my-5 p-6 rounded-xl border border-[#DEDFD8] bg-white flex flex-col items-center justify-center text-center gap-3">

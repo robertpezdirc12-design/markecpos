@@ -16,7 +16,7 @@ import {
   CourseNumber,
   SettlementKind,
 } from '../types';
-import { formatCents, recalculateOrderTotals } from '../storage';
+import { formatCents, recalculateOrderTotals, foldSearchText } from '../storage';
 import { useNow } from '../hooks/useNow';
 import {
   activeScheduledRules,
@@ -222,14 +222,14 @@ export function RegisterView({
       }
       const matchesCat =
         selectedCategoryId === 'all' || item.category === selectedCategoryId;
-      const q = searchQuery.toLowerCase().trim();
-      const shortLabel = (articleMetaMap[item.id]?.shortButtonLabel || '').toLowerCase();
+      const q = foldSearchText(searchQuery);
+      const shortLabel = foldSearchText(articleMetaMap[item.id]?.shortButtonLabel || '');
       const matchesSearch =
         !q ||
-        item.name.toLowerCase().includes(q) ||
+        foldSearchText(item.name).includes(q) ||
         shortLabel.includes(q) ||
-        item.code.toLowerCase().includes(q) ||
-        item.description.toLowerCase().includes(q);
+        foldSearchText(item.code).includes(q) ||
+        foldSearchText(item.description).includes(q);
       return matchesCat && matchesSearch;
     });
   }, [menuItems, selectedCategoryId, searchQuery, visibleCategoryIds, categoryMetaMap, articleMetaMap]);
@@ -659,6 +659,10 @@ export function RegisterView({
 
   const handleSendToKitchen = () => {
     if (!ensureSalesAllowed()) return;
+    if (currentOrder.type === 'dine_in' && currentOrder.tableNumber === null) {
+      onShowToast('Izberite mizo', 'error');
+      return;
+    }
     if (unsentCount === 0) {
       onShowToast('Vse postavke tega naročila so že poslane v kuhinjo.', 'info');
       return;
@@ -1802,14 +1806,23 @@ export function RegisterView({
             <button
               type="button"
               onClick={() => {
+                if (currentOrder.type === 'dine_in' && currentOrder.tableNumber === null) {
+                  onShowToast('Izberite mizo', 'error');
+                  return;
+                }
                 if (!ensureSalesAllowed()) return;
                 handleSendToKitchen();
               }}
-              disabled={unsentCount === 0}
+              disabled={unsentCount === 0 || (currentOrder.type === 'dine_in' && currentOrder.tableNumber === null)}
+              title={currentOrder.type === 'dine_in' && currentOrder.tableNumber === null ? 'Izberite mizo' : ''}
               className="h-12 rounded-md bg-[#282824] text-white text-[13px] font-semibold hover:bg-black flex items-center justify-center gap-1.5 disabled:opacity-40"
             >
               <Send className="w-4 h-4" />
-              {unsentCount > 0 ? `Pošlji naročilo (${unsentCount})` : 'Poslano'}
+              {currentOrder.type === 'dine_in' && currentOrder.tableNumber === null
+                ? 'Izberite mizo'
+                : unsentCount > 0
+                ? `Pošlji naročilo (${unsentCount})`
+                : 'Poslano'}
             </button>
           </div>
 

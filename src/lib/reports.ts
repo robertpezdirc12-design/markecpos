@@ -598,10 +598,11 @@ export function percentDelta(current: number, previous: number): { label: string
     return { label: '–', direction: 'flat' };
   }
   const pct = ((current - previous) / previous) * 100;
-  const rounded = Number(pct.toFixed(1));
-  if (rounded > 0) return { label: `+${rounded}%`, direction: 'up' };
-  if (rounded < 0) return { label: `${rounded}%`, direction: 'down' };
-  return { label: '0.0%', direction: 'flat' };
+  const roundedStr = pct.toFixed(1).replace('.', ',');
+  const roundedNum = Number(pct.toFixed(1));
+  if (roundedNum > 0) return { label: `+${roundedStr}%`, direction: 'up' };
+  if (roundedNum < 0) return { label: `${roundedStr}%`, direction: 'down' };
+  return { label: '0,0%', direction: 'flat' };
 }
 
 export function generateReportCSV(

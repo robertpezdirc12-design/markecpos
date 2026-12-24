@@ -10,7 +10,7 @@ import {
   Shift,
   RefundRecord
 } from '../types';
-import { formatCents, formatDateTime, formatTime } from '../storage';
+import { formatCents, formatDateTime, formatTime, foldSearchText } from '../storage';
 import { parseEurToCents } from '../lib/totals';
 import { OrderTotals } from './OrderTotals';
 import { 
@@ -230,13 +230,13 @@ export function OrdersView({
   const filteredOrders = useMemo(() => {
     return tabFilteredOrders.filter((order) => {
       // Search
-      const q = searchQuery.toLowerCase().trim();
+      const q = foldSearchText(searchQuery);
       const matchesSearch =
         !q ||
-        order.orderNumber.toLowerCase().includes(q) ||
-        (order.tableNumber !== null && `miza ${order.tableNumber}`.includes(q)) ||
-        (order.tableNumber !== null && `m${order.tableNumber}`.includes(q)) ||
-        (order.customerName && order.customerName.toLowerCase().includes(q));
+        foldSearchText(order.orderNumber).includes(q) ||
+        (order.tableNumber !== null && foldSearchText(`miza ${order.tableNumber}`).includes(q)) ||
+        (order.tableNumber !== null && foldSearchText(`m${order.tableNumber}`).includes(q)) ||
+        (order.customerName && foldSearchText(order.customerName).includes(q));
 
       if (!matchesSearch) return false;
 
