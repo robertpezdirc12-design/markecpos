@@ -321,10 +321,23 @@ export function RegisterView({
       activePriceList
     );
     if (meta?.priceAtSale) {
-      setOpenPriceInput((resolvedPrice.priceCents / 100).toFixed(2).replace('.', ','));
-      setOpenPriceItem(item);
-      return;
-    }
+          const openPrice = () => {
+            setOpenPriceInput((resolvedPrice.priceCents / 100).toFixed(2).replace('.', ','));
+            setOpenPriceItem(item);
+          };
+          if (operatorPerms.priceOverride || activeOperator.role === 'manager') {
+            openPrice();
+          } else {
+            setPinRequest({
+              summary: `Vnos cene za ${item.name}`,
+              onApprove: (mgr) => {
+                setPinRequest(null);
+                openPrice();
+              },
+            });
+          }
+          return;
+        }
 
     const effectivePriceCents = meta?.freeHiddenOnReceipt ? 0 : resolvedPrice.priceCents;
 
