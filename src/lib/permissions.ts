@@ -1,33 +1,102 @@
-import { Operator, OperatorPermissions } from '../types';
+import { AttendanceRecord } from '../types';
+import type { Operator, OperatorPermissions } from '../types';
 
 export type PermissionKey = keyof OperatorPermissions;
 
 export const PERMISSION_META: Record<PermissionKey, { label: string; description: string }> = {
   storno: {
     label: 'Storno in popravek računa',
-    description: 'Izdaja storno računa / dobropisa ter popravek izdanega računa',
+    description: 'Izdaja storno računa / dobropisa ter popravek izdanega računa.',
   },
   changePayment: {
     label: 'Sprememba načina plačila',
-    description: 'Sprememba načina plačila na že izdanem računu',
+    description: 'Sprememba načina plačila na že izdanem računu.',
   },
   reprint: {
     label: 'Ponovni izpis računa',
-    description: 'Ponovni izpis (kopija) že izdanega računa',
+    description: 'Ponovni izpis (kopija) že izdanega računa.',
   },
   reports: {
     label: 'Poročila in pregledi',
-    description: 'Dostop do zavihka Poročila (promet, poročila po operaterjih)',
+    description: 'Dostop do zavitka Poročila (promet, poročila po operaterjih).',
+  },
+  discounts: {
+    label: 'Popusti na postavke',
+    description: 'Vnešanje popusta na posamezno postavko z razlogom.',
+  },
+  transferOrders: {
+    label: 'Prenos naročil',
+    description: 'Predajanje odprtih naročil drugemu operaterju.',
+  },
+  mergeOrders: {
+    label: 'Združevanje naročil',
+    description: 'Združevanje postavk iz dveh odprtih naročil.',
+  },
+  internalConsumption: {
+    label: 'Lastna poraba',
+    description: 'Izdaja dokumenta lastne porabe (interna poraba).',
+  },
+  representation: {
+    label: 'Reprezentanca',
+    description: 'Izdaja dokumenta reprezentance.',
+  },
+  deliveryNotes: {
+    label: 'Dobavnice',
+    description: 'Izdaja nefakturiranih dobavnic.',
   },
 };
 
-export const PERMISSION_KEYS: PermissionKey[] = ['storno', 'changePayment', 'reprint', 'reports'];
+export const PERMISSION_KEYS: PermissionKey[] = [
+  'storno',
+  'changePayment',
+  'reprint',
+  'reports',
+  'discounts',
+  'transferOrders',
+  'mergeOrders',
+  'internalConsumption',
+  'representation',
+  'deliveryNotes',
+];
 
 /** Privzete pravice glede na vlogo. Vsak operater lahko dobi tudi ročne odstopke. */
 export const ROLE_DEFAULT_PERMISSIONS: Record<Operator['role'], OperatorPermissions> = {
-  manager: { storno: true, changePayment: true, reprint: true, reports: true },
-  cashier: { storno: false, changePayment: false, reprint: true, reports: true },
-  server: { storno: false, changePayment: false, reprint: true, reports: false },
+  manager: {
+    storno: true,
+    changePayment: true,
+    reprint: true,
+    reports: true,
+    discounts: true,
+    transferOrders: true,
+    mergeOrders: true,
+    internalConsumption: true,
+    representation: true,
+    deliveryNotes: true,
+  },
+  cashier: {
+    storno: false,
+    changePayment: false,
+    reprint: true,
+    reports: true,
+    discounts: false,
+    transferOrders: true,
+    mergeOrders: false,
+    internalConsumption: false,
+    representation: false,
+    deliveryNotes: false,
+  },
+  server: {
+    storno: false,
+    changePayment: false,
+    reprint: true,
+    reports: false,
+    discounts: false,
+    transferOrders: true,
+    mergeOrders: false,
+    internalConsumption: false,
+    representation: false,
+    deliveryNotes: false,
+  },
 };
 
 export function getOperatorPermissions(op: Operator): OperatorPermissions {
@@ -38,5 +107,11 @@ export function getOperatorPermissions(op: Operator): OperatorPermissions {
     changePayment: custom.changePayment ?? defaults.changePayment,
     reprint: custom.reprint ?? defaults.reprint,
     reports: custom.reports ?? defaults.reports,
+    discounts: custom.discounts ?? defaults.discounts,
+    transferOrders: custom.transferOrders ?? defaults.transferOrders,
+    mergeOrders: custom.mergeOrders ?? defaults.mergeOrders,
+    internalConsumption: custom.internalConsumption ?? defaults.internalConsumption,
+    representation: custom.representation ?? defaults.representation,
+    deliveryNotes: custom.deliveryNotes ?? defaults.deliveryNotes,
   };
 }

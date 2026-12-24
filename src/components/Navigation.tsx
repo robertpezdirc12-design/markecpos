@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ActiveNav, Operator, Shift, AttendanceState } from '../types';
 import { useNow } from '../hooks/useNow';
 import { formatClock } from '../lib/time';
@@ -113,6 +113,18 @@ export function Navigation({
 }: NavigationProps) {
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
   const [operatorDropdownOpen, setOperatorDropdownOpen] = useState(false);
+  const operatorDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!operatorDropdownOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (operatorDropdownRef.current && !operatorDropdownRef.current.contains(event.target as Node)) {
+        setOperatorDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [operatorDropdownOpen]);
   const now = useNow(30000);
 
   const currentDateFormatted = now.toLocaleDateString('sl-SI', {
@@ -384,8 +396,8 @@ export function Navigation({
           )}
 
           {/* Operator Selector Dropdown */}
-          <div className="relative">
-            <button
+          <div className="relative" ref={operatorDropdownRef}>
+                      <button
               type="button"
               onClick={() => setOperatorDropdownOpen(!operatorDropdownOpen)}
               className="h-[44px] px-2.5 rounded-md bg-[#F7F6F3] border border-[#DEDFD8] text-[#282824] text-[13px] font-medium flex items-center gap-2 hover:bg-[#ecebe6] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
@@ -400,12 +412,8 @@ export function Navigation({
             </button>
 
             {operatorDropdownOpen && (
-              <>
-                <div
-                  className="fixed inset-0 z-30"
-                  onClick={() => setOperatorDropdownOpen(false)}
-                />
-                <div
+                          <>
+                            <div
                   className="absolute right-0 mt-1.5 w-52 bg-white rounded-lg border border-[#DEDFD8] py-1 z-40"
                   style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
                 >

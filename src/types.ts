@@ -77,6 +77,12 @@ export interface OperatorPermissions {
   changePayment: boolean; // sprememba načina plačila na izdanem računu
   reprint: boolean; // ponovni izpis (kopija) izdanega računa
   reports: boolean; // dostop do poročil in pregledov
+  discounts: boolean; // popusti na postavke
+  transferOrders: boolean; // prenos naročila na drugega operaterja
+  mergeOrders: boolean; // združevanje odprtih naročil
+  internalConsumption: boolean; // lastna poraba
+  representation: boolean; // reprezentanca
+  deliveryNotes: boolean; // dobavnice
 }
 
 export interface Operator {
