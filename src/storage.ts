@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   auth,
+  consumeRedirectSignIn,
   onAuthStateChanged,
   signInWithGooglePopup,
   signOutUser,
@@ -1353,6 +1354,7 @@ export function useStorage() {
   const [authUser, setAuthUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [cloudStatus, setCloudStatus] = useState<'local' | 'syncing' | 'synced' | 'error'>('local');
+  const [cloudError, setCloudError] = useState<string | null>(null);
   const cloudUidRef = useRef<string | null>(null);
   const latestDataRef = useRef<WorkspaceSeedData | null>(null);
 
@@ -1382,6 +1384,17 @@ export function useStorage() {
 
   const syncCloudError = useCallback((err: unknown) => {
     console.error('Cloud sync error:', err);
+    const raw = err instanceof Error ? err.message : String(err || 'Napaka sinhronizacije');
+    let msg = raw;
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed && typeof parsed.error === 'string' && parsed.error) {
+        msg = parsed.error;
+      }
+    } catch {
+      // raw is plain string
+    }
+    setCloudError(msg);
     setCloudStatus('error');
   }, []);
 
@@ -1389,6 +1402,8 @@ export function useStorage() {
   useEffect(() => {
     let unsubWorkspace: (() => void) | null = null;
     let cancelled = false;
+
+    void consumeRedirectSignIn();
 
     const unsubAuth = onAuthStateChanged(auth, async (user) => {
       if (unsubWorkspace) {
@@ -1400,11 +1415,13 @@ export function useStorage() {
 
       if (!user || !user.emailVerified) {
         cloudUidRef.current = null;
+        setCloudError(null);
         setCloudStatus('local');
         return;
       }
 
       cloudUidRef.current = user.uid;
+      setCloudError(null);
       setCloudStatus('syncing');
 
       try {
@@ -1485,7 +1502,7 @@ export function useStorage() {
               writeKey(STORAGE_KEYS.WORK_TIME_ENTRIES, JSON.stringify(entries));
             },
           },
-          () => setCloudStatus('error')
+          (err) => syncCloudError(err)
         );
         setCloudStatus('synced');
       } catch (err) {
@@ -1501,9 +1518,14 @@ export function useStorage() {
   }, [syncCloudError]);
 
   const signInCloudFn = useCallback(async () => {
+    setCloudError(null);
     setCloudStatus('syncing');
     try {
-      await signInWithGooglePopup();
+      const outcome = await signInWithGooglePopup();
+      if (outcome.status === 'redirecting') {
+        return outcome;
+      }
+      return outcome;
     } catch (err) {
       setCloudStatus(cloudUidRef.current ? 'error' : 'local');
       throw err;
@@ -1513,6 +1535,7 @@ export function useStorage() {
   const signOutCloudFn = useCallback(async () => {
     await signOutUser();
     cloudUidRef.current = null;
+    setCloudError(null);
     setCloudStatus('local');
   }, []);
 
@@ -2891,6 +2914,7 @@ export function useStorage() {
     authUser,
     authReady,
     cloudStatus,
+    cloudError,
     signInCloud: signInCloudFn,
     signOutCloud: signOutCloudFn,
     saveSettings: saveSettingsFn,

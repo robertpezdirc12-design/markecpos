@@ -11,6 +11,7 @@ import {
   StockChange,
 } from './types';
 import { recalculateOrderTotals, registerQuotaErrorHandler, useStorage } from './storage';
+import { formatGoogleAuthError, isPopupCancelledError } from './firebase';
 import { buildTickets } from './lib/kds';
 import { evaluateWorkTimeControl } from './lib/attendance';
 import { activeScheduledRules } from './lib/discounts';
@@ -106,6 +107,7 @@ export function App() {
     storageBytesUsed,
     authUser,
     cloudStatus,
+    cloudError,
     signInCloud,
     signOutCloud,
     saveSettings,
@@ -167,6 +169,7 @@ export function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [reportsPinOpen, setReportsPinOpen] = useState(false);
   const [reportsUnlocked, setReportsUnlocked] = useState(false);
+  const [authSigningIn, setAuthSigningIn] = useState(false);
 
   useEffect(() => {
     setReportsUnlocked(false);
@@ -205,6 +208,32 @@ export function App() {
     });
     return () => registerQuotaErrorHandler(null);
   }, []);
+
+  useEffect(() => {
+    if (cloudError) {
+      showToast(`Sinhronizacija v oblaku ni uspela: ${cloudError}`, 'error');
+    }
+  }, [cloudError]);
+
+  const handleSignInCloud = async () => {
+    if (authSigningIn) return;
+    setAuthSigningIn(true);
+    try {
+      const outcome = await signInCloud();
+      if (outcome.status === 'redirecting') {
+        showToast('Preusmerjanje na Google prijavo…', 'info');
+      } else {
+        showToast('Prijava uspešna — sinhronizacija v oblaku je aktivna.', 'success');
+      }
+    } catch (err) {
+      showToast(
+        formatGoogleAuthError(err),
+        isPopupCancelledError(err) ? 'warning' : 'error'
+      );
+    } finally {
+      setAuthSigningIn(false);
+    }
+  };
 
   useEffect(() => {
     const onHashChange = () => {
@@ -815,16 +844,10 @@ export function App() {
         happyHourLive={happyHourLive}
         cloudStatus={cloudStatus}
         authEmail={authUser?.email || null}
+        authSigningIn={authSigningIn}
         onOpenAttendanceModal={() => setIsAttendanceModalOpen(true)}
         activeAttendanceState={activeAttendanceState}
-        onSignInCloud={async () => {
-          try {
-            await signInCloud();
-            showToast('Prijava uspešna — sinhronizacija v oblaku je aktivna.', 'success');
-          } catch {
-            showToast('Prijava z Google računom je bila preklicana ali ni uspela.', 'warning');
-          }
-        }}
+        onSignInCloud={handleSignInCloud}
         onSignOutCloud={async () => {
           try {
             await signOutCloud();
@@ -1056,6 +1079,8 @@ export function App() {
               operators={operators}
               orders={orders}
               authEmail={authUser?.email || null}
+              authSigningIn={authSigningIn}
+              onSignInCloud={handleSignInCloud}
               storageBytesUsed={storageBytesUsed}
               onSaveSettings={(s) => saveSettings(s)}
               onSaveOperators={(ops) => saveOperators(ops)}

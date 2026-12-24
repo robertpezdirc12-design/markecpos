@@ -61,6 +61,8 @@ interface SettingsViewProps {
   operators: Operator[];
   orders: Order[];
   authEmail: string | null;
+  authSigningIn?: boolean;
+  onSignInCloud?: () => void;
   storageBytesUsed: number;
   onSaveSettings: (settings: RestaurantSettings) => void;
   onSaveOperators: (operators: Operator[]) => void;
@@ -86,6 +88,8 @@ export function SettingsView({
   operators,
   orders,
   authEmail,
+  authSigningIn = false,
+  onSignInCloud,
   storageBytesUsed,
   onSaveSettings,
   onSaveOperators,
@@ -938,9 +942,21 @@ export function SettingsView({
             </div>
 
             {!authEmail ? (
-              <p className="text-[12px] text-[#63635D]">
-                Vsako podjetje samo naloži svoje potrdilo (.p12 / .pfx). Za varno shranjevanje se najprej prijavite z Google računom v stranski vrstici.
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] text-[#63635D]">
+                  Vsako podjetje samo naloži svoje potrdilo (.p12 / .pfx). Za varno shranjevanje se najprej prijavite z Google računom.
+                </p>
+                {onSignInCloud && (
+                  <button
+                    type="button"
+                    disabled={authSigningIn}
+                    onClick={onSignInCloud}
+                    className="h-[34px] px-3 rounded-md bg-[#3D580B] text-white text-[12px] font-semibold hover:bg-[#314609] disabled:opacity-60 disabled:cursor-wait shrink-0"
+                  >
+                    {authSigningIn ? 'Prijava…' : 'Prijava z Google računom'}
+                  </button>
+                )}
+              </div>
             ) : tenantCert && !replacingCert ? (
               <div className="bg-white rounded-md border border-[#DEDFD8] p-3.5 flex flex-col gap-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[12px]">

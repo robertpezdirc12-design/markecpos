@@ -39,6 +39,7 @@ interface NavigationProps {
   happyHourLive?: boolean;
   cloudStatus?: 'local' | 'syncing' | 'synced' | 'error';
   authEmail?: string | null;
+  authSigningIn?: boolean;
   onSignInCloud?: () => void;
   onSignOutCloud?: () => void;
   onOpenAttendanceModal?: () => void;
@@ -103,6 +104,7 @@ export function Navigation({
   happyHourLive = false,
   cloudStatus = 'local',
   authEmail = null,
+  authSigningIn = false,
   onSignInCloud,
   onSignOutCloud,
   onOpenAttendanceModal,
@@ -370,12 +372,13 @@ export function Navigation({
             onSignInCloud && (
               <button
                 type="button"
+                disabled={authSigningIn}
                 onClick={onSignInCloud}
-                className="h-[36px] px-2.5 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[12px] font-medium flex items-center gap-1.5 hover:bg-[#F7F6F3] transition-colors"
+                className="h-[36px] px-2.5 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[12px] font-medium flex items-center gap-1.5 hover:bg-[#F7F6F3] disabled:opacity-60 disabled:cursor-wait transition-colors"
                 title="Prijava z Google računom za sinhronizacijo v oblaku"
               >
                 <LogIn className="w-3.5 h-3.5 text-[#3D580B]" />
-                <span className="hidden sm:inline">Prijava</span>
+                <span className="hidden sm:inline">{authSigningIn ? 'Prijava…' : 'Prijava'}</span>
               </button>
             )
           )}
