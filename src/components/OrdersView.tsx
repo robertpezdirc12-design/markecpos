@@ -128,7 +128,13 @@ export function OrdersView({
       },
     });
   };
-  // Main view tabs: Open, Held, Closed
+    const can = (permission: PermissionKey) => Boolean(operatorPerms[permission]);
+    const withPermission = (
+      permission: PermissionKey,
+      summary: string,
+      action: (managerName: string | null) => void
+    ) => authorize(permission, summary, action);
+    // Main view tabs: Open, Held, Closed
   const [activeTab, setActiveTab] = useState<OrderTab>('open');
 
   // Compact Preparation List toggle for open orders
@@ -1901,10 +1907,16 @@ export function OrdersView({
                           ) && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setMergeSourceOrderId('');
-                                setMergeModalOpen(true);
-                              }}
+                              onClick={() =>
+                                                              withPermission(
+                                                                'mergeOrders',
+                                                                `Združevanje naročil (${selectedOrder.orderNumber})`,
+                                                                () => {
+                                                                  setMergeSourceOrderId('');
+                                                                  setMergeModalOpen(true);
+                                                                }
+                                                              )
+                                                            }
                               className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
                             >
                               <GitMerge className="w-4 h-4 text-[#3D580B]" />
@@ -1915,10 +1927,16 @@ export function OrdersView({
                           {operators.length > 1 && (
                             <button
                               type="button"
-                              onClick={() => {
-                                setHandoffTargetOpId('');
-                                setHandoffModalOpen(true);
-                              }}
+                              onClick={() =>
+                                                              withPermission(
+                                                                'transferOrders',
+                                                                `Predaja naročila (${selectedOrder.orderNumber})`,
+                                                                () => {
+                                                                  setHandoffTargetOpId('');
+                                                                  setHandoffModalOpen(true);
+                                                                }
+                                                              )
+                                                            }
                               className="h-[40px] rounded-md border border-[#DEDFD8] bg-white text-[13px] font-medium text-[#282824] hover:bg-[#ecebe6] transition-colors flex items-center justify-center gap-2"
                             >
                               <UserCheck className="w-4 h-4 text-[#3D580B]" />

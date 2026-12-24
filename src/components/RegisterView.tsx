@@ -10,12 +10,13 @@ import {
   OrderDiscount,
   Operator,
   RestaurantSettings,
-  Shift,
-  PaymentRecord,
-  DiscountRule,
-  CourseNumber,
-  SettlementKind,
-} from '../types';
+    Shift,
+    PaymentRecord,
+    DiscountRule,
+    CourseNumber,
+    SettlementKind,
+    OperatorPermissions,
+  } from '../types';
 import { formatCents, recalculateOrderTotals, foldSearchText } from '../storage';
 import { useNow } from '../hooks/useNow';
 import {
@@ -26,6 +27,7 @@ import {
   scheduledRuleForItem,
   scheduledRuleLabel,
 } from '../lib/discounts';
+import { getOperatorPermissions } from '../lib/permissions';
 import { availableToAdd, canSend, stockStatus } from '../lib/stock';
 import { formatHHMM } from '../lib/time';
 import { parseEurToCents } from '../lib/totals';
@@ -130,7 +132,8 @@ export function RegisterView({
   onShowToast,
 }: RegisterViewProps) {
   const now = useNow(30000);
-  const [mobileView, setMobileView] = useState<'menu' | 'ticket'>('menu');
+    const operatorPerms: OperatorPermissions = getOperatorPermissions(activeOperator);
+    const [mobileView, setMobileView] = useState<'menu' | 'ticket'>('menu');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [hhBannerDismissed, setHhBannerDismissed] = useState(false);
@@ -559,7 +562,8 @@ export function RegisterView({
         return;
       }
     }
-    const needsPin = needsManagerForItemDiscount(itemDiscKind, valueInt);
+    const needsPin =
+      needsManagerForItemDiscount(itemDiscKind, valueInt) || !operatorPerms.discounts;
     const labelSuffix =
       itemDiscKind === 'percent' ? `${valueInt} %` : `−${formatCents(valueInt)}`;
 

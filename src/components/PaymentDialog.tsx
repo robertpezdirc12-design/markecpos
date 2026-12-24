@@ -5,6 +5,7 @@ import { parseEurToCents } from '../lib/totals';
 import { validateB2bBuyerName } from '../lib/b2b';
 import { CreditCard, Banknote, Split, CheckCircle2, AlertTriangle, Printer, X, Building2, FileText, Lock } from 'lucide-react';
 import { getFiscalCountry, validateTaxId } from '../lib/fiscal';
+import { getOperatorPermissions, type PermissionKey } from '../lib/permissions';
 import { ManagerPinDialog } from './ManagerPinDialog';
 
 interface BuyerDetails {
@@ -41,31 +42,37 @@ const NON_FISCAL_OPTIONS: Array<{
   kind: NonFiscalKind;
   label: string;
   desc: string;
-  requiresManager: boolean;
+  requiresPermission: boolean;
   placeholder: string;
 }> = [
   {
     kind: 'internal_consumption',
     label: 'Interna poraba (osebje)',
     desc: 'Malica in pijača osebja · odšteje zalogo, brez FURS/CIS potrditve',
-    requiresManager: true,
+    requiresPermission: true,
     placeholder: 'npr. malica osebja — Maja, Luka',
   },
   {
     kind: 'representation',
     label: 'Reprezentanca',
     desc: 'Pogostitev poslovnih partnerjev / hiše · odšteje zalogo, brez plačila',
-    requiresManager: true,
+    requiresPermission: true,
     placeholder: 'npr. pogostitev dobavitelja / partnerja',
   },
   {
     kind: 'delivery_note',
     label: 'Dobavnica kupcu',
     desc: 'Odprema na dobavnico brez gotovinskega plačila · odšteje zalogo',
-    requiresManager: false,
+    requiresPermission: true,
     placeholder: 'npr. prevzel Janez Novak, naročilnica #45',
   },
 ];
+
+const NON_FISCAL_PERMISSION: Record<NonFiscalKind, PermissionKey> = {
+  internal_consumption: 'internalConsumption',
+  representation: 'representation',
+  delivery_note: 'deliveryNotes',
+};
 
 export function PaymentDialog({
   isOpen,
@@ -91,6 +98,7 @@ export function PaymentDialog({
     onApprove: (managerName: string) => void;
   } | null>(null);
   const [completedNonFiscalKind, setCompletedNonFiscalKind] = useState<NonFiscalKind | null>(null);
+  const operatorPerms = getOperatorPermissions(activeOperator);
 
   const [activeTab, setActiveTab] = useState<PaymentTab>('card_demo');
   const [tenderedCents, setTenderedCents] = useState<number>(0);
@@ -424,18 +432,22 @@ export function PaymentDialog({
       setIsCompleted(true);
     };
 
-    if (selectedNonFiscalOpt.requiresManager && activeOperator.role !== 'manager') {
-      setPinRequest({
-        summary: `${selectedNonFiscalOpt.label} · ${formatCents(order.totalDueCents)}`,
-        onApprove: (mgr) => {
-          setPinRequest(null);
-          executeIssue(mgr);
-        },
-      });
-      return;
-    }
+    const nonFiscalPermission = NON_FISCAL_PERMISSION[nonFiscalKind];
+        const permissionGranted =
+          Boolean(operatorPerms[nonFiscalPermission]) || activeOperator.role === 'manager';
 
-    executeIssue(selectedNonFiscalOpt.requiresManager ? activeOperator.name : null);
+        if (!permissionGranted) {
+          setPinRequest({
+            summary: `${selectedNonFiscalOpt.label} · ${formatCents(order.totalDueCents)}`,
+            onApprove: (mgr) => {
+              setPinRequest(null);
+              executeIssue(mgr);
+            },
+          });
+          return;
+        }
+
+        executeIssue(activeOperator.name);
   };
 
   const showB2bSection =
@@ -783,7 +795,9 @@ export function PaymentDialog({
                             </div>
                             <div className="text-[12px] text-[#63635D] mt-0.5">{opt.desc}</div>
                           </div>
-                          {opt.requiresManager && activeOperator.role !== 'manager' && (
+                          {opt.requiresPermission &&
+                                                      activeOperator.role !== 'manager' &&
+                                                      !operatorPerms[NON_FISCAL_PERMISSION[opt.kind]] && (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFF2D1] border border-[#825400]/25 text-[#825400] text-[11px] font-semibold shrink-0">
                               <Lock className="w-3 h-3" />
                               PIN vodje

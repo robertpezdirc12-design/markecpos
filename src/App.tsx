@@ -33,7 +33,9 @@ import { SettingsView } from './components/SettingsView';
 import { ReceiptModal } from './components/ReceiptModal';
 import { AttendanceModal } from './components/attendance/AttendanceModal';
 import { ManagerPinDialog } from './components/ManagerPinDialog';
+import { OperatorAccessModal } from './components/OperatorAccessModal';
 import { getOperatorPermissions } from './lib/permissions';
+import { getClockedInOperatorIds } from './lib/operatorAuth';
 import { Toast, ToastMessage } from './components/Toast';
 
 const Landing = lazy(() =>
@@ -169,8 +171,16 @@ export function App() {
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [reportsPinOpen, setReportsPinOpen] = useState(false);
-  const [reportsUnlocked, setReportsUnlocked] = useState(false);
-  const [authSigningIn, setAuthSigningIn] = useState(false);
+    const [reportsUnlocked, setReportsUnlocked] = useState(false);
+    const [authSigningIn, setAuthSigningIn] = useState(false);
+    const [isOperatorUnlocked, setIsOperatorUnlocked] = useState(false);
+    const [isOperatorAccessOpen, setIsOperatorAccessOpen] = useState(false);
+    const [operatorAccessMode, setOperatorAccessMode] = useState<'lock' | 'switch'>('lock');
+
+    const clockedInOperatorIds = useMemo(
+      () => getClockedInOperatorIds(attendance),
+      [attendance]
+    );
 
   useEffect(() => {
     setReportsUnlocked(false);
@@ -893,22 +903,41 @@ export function App() {
   );
 
   if (route.kind === 'landing') {
-    return (
-      <Suspense fallback={null}>
-        <Landing
-          orderHistory={orderHistory}
-          orders={orders}
-          menuItems={menuItems}
-          categories={categories}
-          shifts={shifts}
-          settings={settings}
-          onNavigate={navigateTo}
-        />
-      </Suspense>
-    );
-  }
+      return (
+        <Suspense fallback={null}>
+          <Landing
+            orderHistory={orderHistory}
+            orders={orders}
+            menuItems={menuItems}
+            categories={categories}
+            shifts={shifts}
+            settings={settings}
+            onNavigate={navigateTo}
+          />
+        </Suspense>
+      );
+    }
 
-  return (
+    if (!isOperatorUnlocked) {
+      return (
+        <div className="min-h-screen bg-[#F7F6F3] text-[#282824]">
+          <OperatorAccessModal
+            open
+            mode="lock"
+            operators={operators}
+            activeOperatorId={activeOperator?.id ?? ''}
+            activeOperatorIds={clockedInOperatorIds}
+            onApprove={(op) => {
+              setActiveOperatorId(op.id);
+              setIsOperatorUnlocked(true);
+            }}
+            onCancel={() => {}}
+          />
+        </div>
+      );
+    }
+
+    return (
     <div className="min-h-screen flex bg-[#F7F6F3] text-[#282824] font-sans antialiased selection:bg-[#EDF3E4] selection:text-[#3D580B]">
       <Navigation
         activeNav={route.nav}
@@ -916,7 +945,10 @@ export function App() {
         restaurantName={settings.name}
         operators={operators}
         activeOperator={activeOperator}
-        onSelectOperator={(opId) => setActiveOperatorId(opId)}
+        onSelectOperator={() => {
+          setOperatorAccessMode('switch');
+          setIsOperatorAccessOpen(true);
+        }}
         currentShift={currentShift}
         openOrdersCount={openOrdersCount}
         activeTicketsCount={activeTicketsCount}
@@ -1209,8 +1241,21 @@ export function App() {
         onShowToast={showToast}
       />
 
-      <ManagerPinDialog
-        open={reportsPinOpen}
+      <OperatorAccessModal
+              open={isOperatorAccessOpen}
+              mode={operatorAccessMode}
+              operators={operators}
+              activeOperatorId={activeOperator?.id ?? ''}
+              activeOperatorIds={clockedInOperatorIds}
+              onApprove={(op) => {
+                setActiveOperatorId(op.id);
+                setIsOperatorAccessOpen(false);
+              }}
+              onCancel={() => setIsOperatorAccessOpen(false)}
+            />
+
+            <ManagerPinDialog
+              open={reportsPinOpen}
         actionSummary={`Dostop do poročil (${activeOperator.name})`}
         operators={operators}
         onApprove={(mgr) => {
