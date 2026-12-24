@@ -78,7 +78,8 @@ export interface OperatorPermissions {
   reprint: boolean; // ponovni izpis (kopija) izdanega računa
   reports: boolean; // dostop do poročil in pregledov
   discounts: boolean; // popusti na postavke
-  transferOrders: boolean; // prenos naročila na drugega operaterja
+    comps: boolean; // gratis postavke / osebja
+    transferOrders: boolean; // prenos naročila na drugega operaterja
   mergeOrders: boolean; // združevanje odprtih naročil
   internalConsumption: boolean; // lastna poraba
   representation: boolean; // reprezentanca

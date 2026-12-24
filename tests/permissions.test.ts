@@ -21,7 +21,8 @@ describe('operator permissions', () => {
     expect(perms.reprint).toBe(true);
     expect(perms.reports).toBe(true);
     expect(perms.discounts).toBe(false);
-    expect(perms.transferOrders).toBe(true);
+        expect(perms.comps).toBe(false);
+        expect(perms.transferOrders).toBe(true);
     expect(perms.mergeOrders).toBe(false);
     expect(perms.internalConsumption).toBe(false);
     expect(perms.representation).toBe(false);
@@ -31,19 +32,21 @@ describe('operator permissions', () => {
   it('server defaults do not include reports or sensitive documents', () => {
     const perms = getOperatorPermissions(op('server'));
     expect(perms.reports).toBe(false);
-    expect(perms.discounts).toBe(false);
-    expect(perms.internalConsumption).toBe(false);
+        expect(perms.discounts).toBe(false);
+        expect(perms.comps).toBe(false);
+        expect(perms.internalConsumption).toBe(false);
     expect(perms.representation).toBe(false);
     expect(perms.deliveryNotes).toBe(false);
   });
 
   it('explicit operator overrides win over role defaults', () => {
     const perms = getOperatorPermissions(
-      op('cashier', { storno: true, discounts: true, deliveryNotes: true })
-    );
-    expect(perms.storno).toBe(true);
-    expect(perms.discounts).toBe(true);
-    expect(perms.deliveryNotes).toBe(true);
+      op('cashier', { storno: true, discounts: true, comps: true, deliveryNotes: true })
+          );
+          expect(perms.storno).toBe(true);
+          expect(perms.discounts).toBe(true);
+          expect(perms.comps).toBe(true);
+          expect(perms.deliveryNotes).toBe(true);
     expect(perms.changePayment).toBe(false);
   });
 
