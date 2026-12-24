@@ -1,5 +1,5 @@
 import React from 'react';
-import { Flame, CookingPot, Salad, Wine, CakeSlice } from 'lucide-react';
+import { Flame, Pizza, CookingPot, Salad, Wine, CakeSlice } from 'lucide-react';
 import { Station } from '../types';
 
 export interface StationMeta {
@@ -10,6 +10,7 @@ export interface StationMeta {
 
 export const STATIONS: StationMeta[] = [
   { id: 'grill', label: 'Žar', icon: Flame },
+  { id: 'oven', label: 'Peč', icon: Pizza },
   { id: 'fry', label: 'Friteza', icon: CookingPot },
   { id: 'cold', label: 'Hladna', icon: Salad },
   { id: 'bar', label: 'Šank', icon: Wine },

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { MenuItem, ModifierGroup, OrderLineModifier, OrderLine } from '../types';
+import { DiscountRule, MenuItem, ModifierGroup, OrderLineModifier, OrderLine } from '../types';
 import { formatCents } from '../storage';
+import { scheduledRuleBadgeText, scheduledRuleDiscountCents } from '../lib/discounts';
 import { X, Plus, Minus, AlertCircle } from 'lucide-react';
 import { loadQuickItemNotes, saveQuickItemNotes } from '../lib/waiterToolsStore';
 
@@ -8,6 +9,7 @@ interface ModifierDialogProps {
   isOpen: boolean;
   item: MenuItem | null;
   editingLine?: OrderLine | null;
+  hhRule?: DiscountRule | null;
   maxQuantity?: number;
   modifierGroups: ModifierGroup[];
   onClose: () => void;
@@ -23,6 +25,7 @@ export function ModifierDialog({
   isOpen,
   item,
   editingLine,
+  hhRule,
   maxQuantity = Infinity,
   modifierGroups,
   onClose,
@@ -124,6 +127,8 @@ export function ModifierDialog({
 
   const unitPriceCents = item.priceCents + modifiersTotalDeltaCents;
   const lineTotalCents = unitPriceCents * quantity;
+  const unitDiscountCents = hhRule ? scheduledRuleDiscountCents(hhRule, unitPriceCents) : 0;
+  const lineNetCents = Math.max(0, lineTotalCents - unitDiscountCents * quantity);
 
   // Validate on submission
   const handleSubmit = () => {
@@ -155,8 +160,23 @@ export function ModifierDialog({
             <h3 className="font-semibold text-[17px] text-[#282824] leading-tight">
               {item.name}
             </h3>
-            <p className="text-[13px] text-[#63635D] mt-0.5">
-              Osnovna cena: {formatCents(item.priceCents)}
+            <p className="text-[13px] text-[#63635D] mt-0.5 flex items-center gap-2">
+              {hhRule && unitDiscountCents > 0 ? (
+                <>
+                  <span>
+                    Akcijska cena:{' '}
+                    <strong className="text-[#3D580B] tabular-nums">
+                      {formatCents(Math.max(0, item.priceCents - scheduledRuleDiscountCents(hhRule, item.priceCents)))}
+                    </strong>
+                  </span>
+                  <span className="line-through tabular-nums">{formatCents(item.priceCents)}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-[#EDF3E4] text-[#3D580B] text-[11px] font-semibold">
+                    {scheduledRuleBadgeText(hhRule)}
+                  </span>
+                </>
+              ) : (
+                <span>Osnovna cena: {formatCents(item.priceCents)}</span>
+              )}
             </p>
           </div>
           <button
@@ -339,9 +359,16 @@ export function ModifierDialog({
         <div className="px-6 py-4 border-t border-[#DEDFD8] bg-[#F7F6F3] flex items-center justify-between gap-4">
           <div>
             <span className="text-[12px] text-[#63635D] block">Skupaj postavka</span>
-            <span className="text-[18px] font-bold text-[#282824] tabular-nums">
-              {formatCents(lineTotalCents)}
-            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="text-[18px] font-bold text-[#282824] tabular-nums">
+                {formatCents(lineNetCents)}
+              </span>
+              {hhRule && lineNetCents < lineTotalCents && (
+                <span className="text-[12px] text-[#63635D] line-through tabular-nums">
+                  {formatCents(lineTotalCents)}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="flex items-center gap-3">

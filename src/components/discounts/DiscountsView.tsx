@@ -297,7 +297,7 @@ export function DiscountsView({
   return (
     <div className="flex-1 flex flex-col p-4 lg:p-6 max-w-[1440px] w-full mx-auto overflow-y-auto">
       {/* Header */}
-      <div className="pb-4 border-b border-[#DEDFD8] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="pb-4 border-b border-[#DEDFD8] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
         <div>
           <h1
             id="view-title"
@@ -326,7 +326,7 @@ export function DiscountsView({
 
       {/* Live banner */}
       <div
-        className={`my-4 min-h-[56px] px-4 py-3 rounded-[10px] border flex items-center gap-3 ${
+        className={`my-4 min-h-[56px] px-4 py-3 rounded-[10px] border flex items-center gap-3 shrink-0 ${
           liveRules.length > 0
             ? 'bg-[#EDF3E4] border-[#3D580B]/30 text-[#3D580B]'
             : 'bg-[#F7F6F3] border-[#DEDFD8] text-[#63635D]'
@@ -345,7 +345,10 @@ export function DiscountsView({
       </div>
 
       {/* Tabs */}
-      <div role="tablist" className="flex items-center gap-1 border-b border-[#DEDFD8] overflow-x-auto">
+      <div
+        role="tablist"
+        className="flex items-center gap-1 border-b border-[#DEDFD8] overflow-x-auto shrink-0 relative z-10 bg-[#F7F6F3]"
+      >
         {(
           [
             { id: 'scheduled', label: 'Vesela urica' },
@@ -361,7 +364,7 @@ export function DiscountsView({
             role="tab"
             aria-selected={tab === t.id}
             onClick={() => setTab(t.id)}
-            className={`h-11 px-4 text-[14px] font-semibold border-b-2 -mb-px shrink-0 ${
+            className={`h-11 px-4 text-[14px] font-semibold border-b-2 -mb-px shrink-0 whitespace-nowrap ${
               tab === t.id
                 ? 'border-[#3D580B] text-[#3D580B]'
                 : 'border-transparent text-[#63635D] hover:text-[#282824]'
@@ -373,7 +376,7 @@ export function DiscountsView({
       </div>
 
       {/* Tab panels */}
-      <div className="mt-4">
+      <div className="mt-4 shrink-0">
         {tab === 'scheduled' && (
           <div className="space-y-5">
             {/* Week grid >= 768 */}

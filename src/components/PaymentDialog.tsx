@@ -148,6 +148,17 @@ export function PaymentDialog({
     }
   }, [isOpen, order?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !pinRequest) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, pinRequest, onClose]);
+
   if (!isOpen || !order) return null;
 
   const isShiftOpen = currentShift && currentShift.status === 'open';
@@ -181,10 +192,34 @@ export function PaymentDialog({
     };
   };
 
+  const equalCentShares = (totalCents: number, parts: number): number[] => {
+    if (parts <= 0 || totalCents <= 0) return [];
+    const base = Math.floor(totalCents / parts);
+    const rem = totalCents % parts;
+    return Array.from({ length: parts }, (_, i) => base + (i < rem ? 1 : 0));
+  };
+
   const applyEqualSplit = (parts: number) => {
     if (parts <= 0 || currentRemainingCents <= 0) return;
-    const share = Math.round(currentRemainingCents / parts);
-    setSplitAmountInput((share / 100).toFixed(2).replace('.', ','));
+    if (splitMethod === 'cash' && !isShiftOpen) {
+      setErrorMessage('Plačilo z gotovino ni mogoče: nobena izmena ni odprta.');
+      return;
+    }
+    setErrorMessage(null);
+    const shares = equalCentShares(currentRemainingCents, parts);
+    const nowIso = new Date().toISOString();
+    const baseIdx = pendingPayments.length;
+    const generated: PaymentRecord[] = shares.map((amt, i) => ({
+      id: `pay-${Date.now()}-${baseIdx + i}`,
+      timestamp: nowIso,
+      shiftId: currentShift?.id || null,
+      method: splitMethod,
+      amountCents: amt,
+      operatorId: activeOperator.id,
+      operatorName: activeOperator.name,
+    }));
+    setPendingPayments([...pendingPayments, ...generated]);
+    setSplitAmountInput('0,00');
   };
 
   const quickAmounts = [
@@ -405,15 +440,31 @@ export function PaymentDialog({
     settlementMode === 'fiscal' ||
     (settlementMode === 'non_fiscal' && nonFiscalKind === 'delivery_note');
 
+  const b2bRequiredHere =
+    isB2b && (settlementMode === 'fiscal' || (settlementMode === 'non_fiscal' && nonFiscalKind === 'delivery_note'));
+  const liveBuyerCheck = validateAndBuildBuyerDetails();
+  const b2bInvalid = b2bRequiredHere && !liveBuyerCheck.ok;
+  const b2bErrorText = b2bRequiredHere && liveBuyerCheck.ok === false ? liveBuyerCheck.error : null;
+  const liveTaxIdCheck = validateTaxId(fiscalCountry, buyerTaxId);
+
   return (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+      <div
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !pinRequest) {
+            onClose();
+          }
+        }}
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      >
         <div
-          className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[600px] flex flex-col overflow-hidden"
+          role="dialog"
+          aria-modal="true"
+          className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[600px] max-h-[90vh] flex flex-col overflow-hidden"
           style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
         >
           {/* Header */}
-          <div className="px-6 py-4 border-b border-[#DEDFD8] flex items-center justify-between bg-[#F7F6F3]">
+          <div className="px-6 py-4 border-b border-[#DEDFD8] flex items-center justify-between bg-[#F7F6F3] shrink-0">
             <div>
               <h3 className="font-semibold text-[17px] text-[#282824]">
                                   {isCompleted
@@ -430,8 +481,9 @@ export function PaymentDialog({
               </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-1.5 rounded-md text-[#63635D] hover:bg-[#DEDFD8]/50"
+              className="w-10 h-10 -mr-2 rounded-md flex items-center justify-center text-[#63635D] hover:bg-[#DEDFD8]/50"
               aria-label="Zapri okno za plačilo"
             >
               <X className="w-5 h-5" />
@@ -439,7 +491,7 @@ export function PaymentDialog({
           </div>
 
           {isCompleted ? (
-            <div className="p-8 flex flex-col items-center text-center gap-5">
+            <div className="p-8 flex-1 overflow-y-auto min-h-0 flex flex-col items-center text-center gap-5">
               <div className="w-14 h-14 rounded-full bg-[#EAF5EE] text-[#256044] flex items-center justify-center">
                 <CheckCircle2 className="w-8 h-8" />
               </div>
@@ -518,7 +570,7 @@ export function PaymentDialog({
               </div>
             </div>
           ) : (
-            <div className="p-6 flex flex-col gap-5">
+            <div className="p-6 flex-1 overflow-y-auto min-h-0 flex flex-col gap-5">
               {onIssueNonFiscalDocument && order.amountPaidCents === 0 && (
                 <div className="grid grid-cols-2 gap-2 p-1 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8]">
                   <button
@@ -618,9 +670,14 @@ export function PaymentDialog({
                         <input
                           type="text"
                           value={buyerCompanyName}
-                          onChange={(e) => setBuyerCompanyName(e.target.value)}
+                          onChange={(e) => {
+                            setBuyerCompanyName(e.target.value);
+                            setErrorMessage(null);
+                          }}
                           placeholder="npr. Primer d.o.o."
-                          className="h-[38px] px-3 w-full rounded-md border border-[#DEDFD8] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
+                          className={`h-[38px] px-3 w-full rounded-md border text-[13px] focus:outline-none focus:ring-2 focus:ring-[#3D580B] ${
+                            !buyerCompanyName.trim() ? 'border-[#AD3030]/60' : 'border-[#DEDFD8]'
+                          }`}
                         />
                       </div>
                       <div>
@@ -630,9 +687,14 @@ export function PaymentDialog({
                         <input
                           type="text"
                           value={buyerTaxId}
-                          onChange={(e) => setBuyerTaxId(e.target.value)}
+                          onChange={(e) => {
+                            setBuyerTaxId(e.target.value);
+                            setErrorMessage(null);
+                          }}
                           placeholder={fiscalCountry === 'HR' ? '12345678901' : 'SI12345678'}
-                          className="h-[38px] px-3 w-full rounded-md border border-[#DEDFD8] text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
+                          className={`h-[38px] px-3 w-full rounded-md border text-[13px] font-mono focus:outline-none focus:ring-2 focus:ring-[#3D580B] ${
+                            !liveTaxIdCheck.valid ? 'border-[#AD3030]/60' : 'border-[#DEDFD8]'
+                          }`}
                         />
                       </div>
                       <div>
@@ -647,6 +709,12 @@ export function PaymentDialog({
                           className="h-[38px] px-3 w-full rounded-md border border-[#DEDFD8] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
                         />
                       </div>
+                      {b2bErrorText && (
+                        <div className="sm:col-span-2 p-2.5 rounded-md bg-[#FDECEC] border border-[#AD3030]/30 text-[#AD3030] text-[12px] flex items-center gap-2">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <span>{b2bErrorText}</span>
+                        </div>
+                      )}
                       {settlementMode === 'fiscal' && (
                         <div className="sm:col-span-2 mt-1 pt-2.5 border-t border-[#DEDFD8] flex flex-col gap-2">
                           <label className="flex items-start gap-2 text-[13px] font-medium text-[#282824] cursor-pointer">
@@ -740,8 +808,9 @@ export function PaymentDialog({
 
                   <button
                     type="button"
+                    disabled={b2bInvalid}
                     onClick={handleIssueNonFiscal}
-                    className="h-[48px] rounded-md bg-[#282824] text-white text-[15px] font-semibold hover:bg-black transition-colors flex items-center justify-center gap-2"
+                    className="h-[48px] rounded-md bg-[#282824] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-semibold hover:bg-black transition-colors flex items-center justify-center gap-2"
                   >
                     <FileText className="w-4 h-4" />
                     <span>Izdaj dokument ({selectedNonFiscalOpt.label})</span>
@@ -758,8 +827,9 @@ export function PaymentDialog({
                   </div>
                   <button
                     type="button"
+                    disabled={b2bInvalid}
                     onClick={handleIssuePurchaseOrder}
-                    className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
+                    className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
                   >
                     <FileText className="w-4 h-4" />
                     Izdaj račun z naročilnico ({formatCents(currentRemainingCents)})
@@ -869,8 +939,10 @@ export function PaymentDialog({
                       </div>
 
                       <button
+                        type="button"
+                        disabled={b2bInvalid}
                         onClick={handleProcessCardDemo}
-                        className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
+                        className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
                       >
                         <CreditCard className="w-5 h-5" />
                         Potrdi kartico (demo) ({formatCents(currentRemainingCents + cardTipCents)})
@@ -934,9 +1006,10 @@ export function PaymentDialog({
                       </div>
 
                       <button
+                        type="button"
                         onClick={handleProcessCash}
-                        disabled={!isShiftOpen || tenderedCents < currentRemainingCents}
-                        className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
+                        disabled={!isShiftOpen || tenderedCents < currentRemainingCents || b2bInvalid}
+                        className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors flex items-center justify-center gap-2"
                       >
                         <Banknote className="w-5 h-5" />
                         Zabeleži plačilo z gotovino
@@ -955,23 +1028,36 @@ export function PaymentDialog({
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-[#63635D] mr-1">
                             Enaka delitev:
                           </span>
-                          {[2, 3, 4, 5].map((parts) => (
-                            <button
-                              key={parts}
-                              type="button"
-                              onClick={() => applyEqualSplit(parts)}
-                              className="h-[32px] px-2.5 rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[12px] font-semibold text-[#282824] hover:bg-[#EDF3E4] hover:border-[#3D580B] transition-colors tabular-nums"
-                            >
-                              ÷ {parts} ({formatCents(Math.round(currentRemainingCents / parts))})
-                            </button>
-                          ))}
+                          {[2, 3, 4, 5].map((parts) => {
+                            const shares = equalCentShares(currentRemainingCents, parts);
+                            const allEqual = shares.every((s) => s === shares[0]);
+                            const labelText = allEqual
+                              ? formatCents(shares[0] ?? 0)
+                              : `${formatCents(shares[0] ?? 0)} / ${formatCents(shares[shares.length - 1] ?? 0)}`;
+                            return (
+                              <button
+                                key={parts}
+                                type="button"
+                                onClick={() => applyEqualSplit(parts)}
+                                className="h-[32px] px-2.5 rounded border border-[#DEDFD8] bg-[#F7F6F3] text-[12px] font-semibold text-[#282824] hover:bg-[#EDF3E4] hover:border-[#3D580B] transition-colors tabular-nums"
+                              >
+                                ÷ {parts} ({labelText})
+                              </button>
+                            );
+                          })}
                           {order.guestCount > 1 && ![2, 3, 4, 5].includes(order.guestCount) && (
                             <button
                               type="button"
                               onClick={() => applyEqualSplit(order.guestCount)}
                               className="h-[32px] px-2.5 rounded border border-[#3D580B]/40 bg-[#EDF3E4] text-[12px] font-semibold text-[#3D580B] hover:bg-[#e1ebd0] transition-colors tabular-nums"
                             >
-                              Na gosta ÷ {order.guestCount} ({formatCents(Math.round(currentRemainingCents / order.guestCount))})
+                              {(() => {
+                                const shares = equalCentShares(currentRemainingCents, order.guestCount);
+                                const allEqual = shares.every((s) => s === shares[0]);
+                                return allEqual
+                                  ? `Na gosta ÷ ${order.guestCount} (${formatCents(shares[0] ?? 0)})`
+                                  : `Na gosta ÷ ${order.guestCount} (${formatCents(shares[0] ?? 0)} / ${formatCents(shares[shares.length - 1] ?? 0)})`;
+                              })()}
                             </button>
                           )}
                         </div>
@@ -983,15 +1069,34 @@ export function PaymentDialog({
                             Dodana plačila
                           </span>
                           {pendingPayments.map((p, i) => (
-                            <div key={p.id} className="flex justify-between items-center text-[13px]">
-                              <span>
-                                {i + 1}. {p.method === 'cash' ? 'Gotovina' : 'Kartica (demo)'}
-                              </span>
+                            <div key={p.id} className="flex justify-between items-center text-[13px] gap-2">
+                              <div className="flex items-center gap-2">
+                                <span>{i + 1}.</span>
+                                <select
+                                  value={p.method}
+                                  onChange={(e) => {
+                                    const nextMethod = e.target.value as 'cash' | 'card_demo';
+                                    if (nextMethod === 'cash' && !isShiftOpen) {
+                                      setErrorMessage('Plačilo z gotovino ni mogoče: nobena izmena ni odprta.');
+                                      return;
+                                    }
+                                    setPendingPayments((prev) =>
+                                      prev.map((row, idx) => (idx === i ? { ...row, method: nextMethod } : row))
+                                    );
+                                  }}
+                                  aria-label={`Način za del ${i + 1}`}
+                                  className="h-7 px-2 rounded border border-[#DEDFD8] bg-white text-[12px] font-medium"
+                                >
+                                  <option value="card_demo">Kartica (demo)</option>
+                                  <option value="cash" disabled={!isShiftOpen}>Gotovina</option>
+                                </select>
+                              </div>
                               <div className="flex items-center gap-2">
                                 <span className="font-semibold tabular-nums">
                                   {formatCents(p.amountCents)}
                                 </span>
                                 <button
+                                  type="button"
                                   onClick={() => {
                                     const filtered = pendingPayments.filter((_, idx) => idx !== i);
                                     setPendingPayments(filtered);
@@ -1054,9 +1159,10 @@ export function PaymentDialog({
                       )}
 
                       <button
+                        type="button"
                         onClick={handleCommitSplitPayments}
-                        disabled={currentRemainingCents > 0 || pendingPayments.length === 0}
-                        className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors"
+                        disabled={currentRemainingCents > 0 || pendingPayments.length === 0 || b2bInvalid}
+                        className="h-[48px] rounded-md bg-[#3D580B] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[15px] font-semibold hover:bg-[#314609] transition-colors"
                       >
                         Zaključi deljeno plačilo
                       </button>

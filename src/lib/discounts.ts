@@ -98,6 +98,13 @@ export function scheduledRuleBadgeText(rule: DiscountRule): string {
   return Number.isInteger(euros) ? `−${euros} €` : `−${formatCents(rule.value)}`;
 }
 
+export function scheduledRuleDiscountCents(rule: DiscountRule, unitPriceCents: number): number {
+  if (rule.kind === 'percent') {
+    return Math.round((unitPriceCents * rule.value) / 100);
+  }
+  return Math.min(unitPriceCents, rule.value);
+}
+
 export function nextHappyHour(
   rules: DiscountRule[],
   now: Date

@@ -53,7 +53,7 @@ export function KitchenView({
   );
 
   const countsByStation = useMemo(() => {
-    const map: Record<Station, number> = { grill: 0, fry: 0, cold: 0, bar: 0, pastry: 0 };
+    const map: Record<Station, number> = { grill: 0, oven: 0, fry: 0, cold: 0, bar: 0, pastry: 0 };
     for (const t of activeTickets) {
       map[t.station] = (map[t.station] || 0) + 1;
     }

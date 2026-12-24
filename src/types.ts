@@ -36,13 +36,13 @@ export type TableStatus = 'available' | 'seated' | 'needs_cleaning';
 
 export type TableArea = 'Jedilnica' | 'Terasa';
 
-export type Station = 'grill' | 'fry' | 'cold' | 'bar' | 'pastry';
+export type Station = 'grill' | 'oven' | 'fry' | 'cold' | 'bar' | 'pastry';
 
 export const DEFAULT_STATION_BY_CATEGORY: Record<string, Station> = {
   breakfast: 'cold',
   starters: 'cold',
   mains: 'grill',
-  pizza: 'grill',
+  pizza: 'oven',
   sides: 'grill',
   coffee: 'bar',
   drinks: 'bar',

@@ -266,7 +266,7 @@ interface StockSeedSpec {
 }
 
 const ITEM_SPECS: Record<string, StockSeedSpec> = {
-  'item-1': { station: 'pastry', trackStock: true, onHand: 16, par: 24, lowAt: 6 },
+  'item-1': { station: 'oven', trackStock: true, onHand: 16, par: 24, lowAt: 6 },
   'item-2': { station: 'cold', trackStock: true, onHand: 9, par: 16, lowAt: 4 },
   'item-3': { station: 'fry', trackStock: false, onHand: 0, par: 0, lowAt: 0 },
   'item-4': { station: 'grill', trackStock: true, onHand: 18, par: 24, lowAt: 5 },
@@ -354,14 +354,14 @@ export const initialMenuItems: MenuItem[] = [
   makeMenuItem({ id: 'item-17', code: 'PRL-03', name: 'Mac & cheese s tartufi', category: 'sides', description: 'Testenine cavatappi, zorjeni gruyère in cheddar, drobtine s črnim tartufom', priceCents: 850, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Mleko, gluten', modifierGroupIds: [] }),
   makeMenuItem({ id: 'item-18', code: 'PRL-04', name: 'Zeliščna vrtna solata', category: 'sides', description: 'Mlada listnata solata, krebuljica, pehtran, redkvice', priceCents: 500, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Brez', modifierGroupIds: ['mod-dressing'] }),
   makeMenuItem({ id: 'item-19', code: 'PRL-05', name: 'Pečeni mladi krompir', category: 'sides', description: 'Hrustljavo pečeni mladi krompir, dimljena sol, omaka chimichurri', priceCents: 580, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Brez', modifierGroupIds: [] }),
-  makeMenuItem({ id: 'item-20', code: 'PIJ-01', name: 'Filter kava', category: 'drinks', description: 'Sveže pripravljena kava srednjega praženja iz Kolumbije', priceCents: 280, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Kofein', modifierGroupIds: ['mod-milk'] }),
-  makeMenuItem({ id: 'item-21', code: 'PIJ-02', name: 'Espresso / Americano', category: 'drinks', description: 'Dvojni espresso hišne mešanice, po želji z vročo vodo', priceCents: 250, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Kofein', modifierGroupIds: ['mod-milk'] }),
-  makeMenuItem({ id: 'item-22', code: 'PIJ-03', name: 'Nitro hladno varjena kava', category: 'drinks', description: '16-urno hladno varjena kava na točenje s kremasto peno', priceCents: 390, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Kofein', modifierGroupIds: ['mod-milk'] }),
+  makeMenuItem({ id: 'item-20', code: 'PIJ-01', name: 'Filter kava', category: 'coffee', description: 'Sveže pripravljena kava srednjega praženja iz Kolumbije', priceCents: 280, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Kofein', modifierGroupIds: ['mod-milk'] }),
+  makeMenuItem({ id: 'item-21', code: 'PIJ-02', name: 'Espresso / Americano', category: 'coffee', description: 'Dvojni espresso hišne mešanice, po želji z vročo vodo', priceCents: 250, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Kofein', modifierGroupIds: ['mod-milk'] }),
+  makeMenuItem({ id: 'item-22', code: 'PIJ-03', name: 'Nitro hladno varjena kava', category: 'coffee', description: '16-urno hladno varjena kava na točenje s kremasto peno', priceCents: 390, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Kofein', modifierGroupIds: ['mod-milk'] }),
   makeMenuItem({ id: 'item-23', code: 'PIJ-04', name: 'Ledeni čaj hibiskus', category: 'drinks', description: 'Brezkofeinski zeliščni čaj iz cvetov hibiskusa in sveže mete', priceCents: 350, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Brez', modifierGroupIds: [] }),
   makeMenuItem({ id: 'item-24', code: 'PIJ-05', name: 'Mineralna voda 0,75 l', category: 'drinks', description: 'Naravna gazirana mineralna voda v steklenici', priceCents: 450, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Brez', modifierGroupIds: [] }),
   makeMenuItem({ id: 'item-25', code: 'PIJ-06', name: 'Domača limonada', category: 'drinks', description: 'Sveže stisnjena limona s trsnim sladkorjem in vejico timijana', priceCents: 380, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Brez', modifierGroupIds: [] }),
-  makeMenuItem({ id: 'item-26', code: 'PIJ-07', name: 'Lokalno kraft pivo IPA 0,5 l', category: 'drinks', description: 'Točeno motno pivo s tropskimi hmeljnimi notami, 6,8 % alk.', priceCents: 550, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }),
-  makeMenuItem({ id: 'item-27', code: 'PIJ-08', name: 'Modri pinot (kozarec 0,15 l)', category: 'drinks', description: 'Vipavska dolina, note rdeče češnje in finih taninov', priceCents: 650, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }),
+  makeMenuItem({ id: 'item-26', code: 'PIJ-07', name: 'Lokalno kraft pivo IPA 0,5 l', category: 'beer', description: 'Točeno motno pivo s tropskimi hmeljnimi notami, 6,8 % alk.', priceCents: 550, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }),
+  makeMenuItem({ id: 'item-27', code: 'PIJ-08', name: 'Modri pinot (kozarec 0,15 l)', category: 'wine', description: 'Vipavska dolina, note rdeče češnje in finih taninov', priceCents: 650, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }),
   makeMenuItem({ id: 'item-28', code: 'SLA-01', name: 'Čokoladna torta brez moke', category: 'desserts', description: '70 % temna čokolada Valrhona, slana karamela, vaniljev mascarpone', priceCents: 750, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Mleko, jajce, soja', modifierGroupIds: [] }),
   makeMenuItem({ id: 'item-29', code: 'SLA-02', name: 'Vaniljeva panna cotta', category: 'desserts', description: 'Svilnata smetanova krema z madagaskarsko vaniljo in robidami', priceCents: 680, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Mleko', modifierGroupIds: [] }),
   makeMenuItem({ id: 'item-30', code: 'SLA-03', name: 'Limonina pita', category: 'desserts', description: 'Krhko masleno testo, kisla limonina krema, ožgan švicarski mering', priceCents: 720, taxCategory: 'reduced', available: false, archived: false, ingredientsAllergens: 'Mleko, jajce, gluten', modifierGroupIds: [] }),
@@ -392,12 +392,12 @@ export const initialMenuItems: MenuItem[] = [
   makeMenuItem({ id: 'item-49', code: 'GLV-17', name: 'Goveji golaž s polento ali kruhovim cmokom', category: 'mains', description: 'Počasi dušen goveji golaž z domačo polento ali kruhovimi cmoki', priceCents: 1350, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten', modifierGroupIds: [] }, { station: 'grill' }),
 
   // Pice
-  makeMenuItem({ id: 'item-50', code: 'PIC-01', name: 'Pica Margerita', category: 'pizza', description: 'Pelati, mocarela, sveža bazilika, ekstra deviško oljčno olje', priceCents: 950, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'grill' }),
-  makeMenuItem({ id: 'item-51', code: 'PIC-02', name: 'Pica Klasika (šunka, sir, gobe)', category: 'pizza', description: 'Pelati, sir, kuhana šunka, sveži šampinjoni, origano', priceCents: 1150, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'grill' }),
-  makeMenuItem({ id: 'item-52', code: 'PIC-03', name: 'Kraška pica (pršut, rukola, parmezan)', category: 'pizza', description: 'Pelati, mocarela, kraški pršut, sveža rukola, lističi parmezana', priceCents: 1390, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'grill' }),
-  makeMenuItem({ id: 'item-53', code: 'PIC-04', name: 'Pica Štirje siri', category: 'pizza', description: 'Pelati, mocarela, gorgonzola, edamec, parmezan', priceCents: 1250, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'grill' }),
-  makeMenuItem({ id: 'item-54', code: 'PIC-05', name: 'Pica Tunina s čebulo in koruzo', category: 'pizza', description: 'Pelati, sir, tuna v oljčnem olju, rdeča čebula, sladka koruza', priceCents: 1220, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko, ribe', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'grill' }),
-  makeMenuItem({ id: 'item-55', code: 'PIC-06', name: 'Pica Diavola (pikantna salama)', category: 'pizza', description: 'Pelati, mocarela, pikantna salama, feferoni, čili olje', priceCents: 1280, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra', 'mod-spice'] }, { station: 'grill' }),
+  makeMenuItem({ id: 'item-50', code: 'PIC-01', name: 'Pica Margerita', category: 'pizza', description: 'Pelati, mocarela, sveža bazilika, ekstra deviško oljčno olje', priceCents: 950, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'oven' }),
+  makeMenuItem({ id: 'item-51', code: 'PIC-02', name: 'Pica Klasika (šunka, sir, gobe)', category: 'pizza', description: 'Pelati, sir, kuhana šunka, sveži šampinjoni, origano', priceCents: 1150, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'oven' }),
+  makeMenuItem({ id: 'item-52', code: 'PIC-03', name: 'Kraška pica (pršut, rukola, parmezan)', category: 'pizza', description: 'Pelati, mocarela, kraški pršut, sveža rukola, lističi parmezana', priceCents: 1390, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'oven' }),
+  makeMenuItem({ id: 'item-53', code: 'PIC-04', name: 'Pica Štirje siri', category: 'pizza', description: 'Pelati, mocarela, gorgonzola, edamec, parmezan', priceCents: 1250, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'oven' }),
+  makeMenuItem({ id: 'item-54', code: 'PIC-05', name: 'Pica Tunina s čebulo in koruzo', category: 'pizza', description: 'Pelati, sir, tuna v oljčnem olju, rdeča čebula, sladka koruza', priceCents: 1220, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko, ribe', modifierGroupIds: ['mod-pizza-extra'] }, { station: 'oven' }),
+  makeMenuItem({ id: 'item-55', code: 'PIC-06', name: 'Pica Diavola (pikantna salama)', category: 'pizza', description: 'Pelati, mocarela, pikantna salama, feferoni, čili olje', priceCents: 1280, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko', modifierGroupIds: ['mod-pizza-extra', 'mod-spice'] }, { station: 'oven' }),
 
   // Priloge & solate
   makeMenuItem({ id: 'item-56', code: 'PRL-06', name: 'Mešana sezonska solata', category: 'sides', description: 'Sveža zelena solata, paradižnik, kumare, paprika in zelje', priceCents: 480, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Brez', modifierGroupIds: ['mod-dressing'] }, { station: 'cold' }),
@@ -433,20 +433,20 @@ export const initialMenuItems: MenuItem[] = [
   makeMenuItem({ id: 'item-82', code: 'BRZ-12', name: 'Energijski napitek Red Bull 0,25 l', category: 'drinks', description: 'Ohlajena pločevinka energijskega napitka', priceCents: 420, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Kofein', modifierGroupIds: [] }, { station: 'bar', trackStock: true, onHand: 20, par: 36, lowAt: 6, stockUnit: 'kos' }),
 
   // Pivo, vino & žganje
-  makeMenuItem({ id: 'item-83', code: 'ALK-01', name: 'Točeno svetlo pivo (Laško / Union) 0,5 l', category: 'alcohol', description: 'Sveže natočeno slovensko svetlo pivo 0,5 l', priceCents: 390, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-84', code: 'ALK-02', name: 'Točeno svetlo pivo (Laško / Union) 0,3 l', category: 'alcohol', description: 'Sveže natočeno slovensko svetlo pivo 0,3 l', priceCents: 310, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-85', code: 'ALK-03', name: 'Stekleničeno pivo 0,5 l (svetlo / temno)', category: 'alcohol', description: 'Laško Zlatorog, Union ali temno pivo v steklenici 0,5 l', priceCents: 390, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar', trackStock: true, onHand: 40, par: 72, lowAt: 12, stockUnit: 'stekl.' }),
-  makeMenuItem({ id: 'item-86', code: 'ALK-04', name: 'Radler grenivka / limona 0,5 l', category: 'alcohol', description: 'Osvežilna mešanica piva in sadnega soka', priceCents: 380, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar', trackStock: true, onHand: 24, par: 48, lowAt: 8, stockUnit: 'stekl.' }),
-  makeMenuItem({ id: 'item-87', code: 'ALK-05', name: 'Brezalkoholno pivo 0,0 % (0,5 l)', category: 'alcohol', description: 'Brezalkoholno pivo 0,0 % v steklenici', priceCents: 370, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten', modifierGroupIds: [] }, { station: 'bar', trackStock: true, onHand: 16, par: 24, lowAt: 6, stockUnit: 'stekl.' }),
-  makeMenuItem({ id: 'item-88', code: 'ALK-06', name: 'Belo vino (Malvazija / Haložan) 0,1 l', category: 'alcohol', description: 'Sveže suho belo vino hišnega vinarja', priceCents: 320, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-89', code: 'ALK-07', name: 'Rdeče vino (Refošk / Cabernet) 0,1 l', category: 'alcohol', description: 'Polno rdeče vino z obale ali Goriških brd', priceCents: 340, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-90', code: 'ALK-08', name: 'Špricer (belo vino + Radenska 0,2 l)', category: 'alcohol', description: 'Klasični špricer iz hišnega belega vina in Radenske', priceCents: 330, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-91', code: 'ALK-09', name: 'Aperol Spritz 0,25 l', category: 'alcohol', description: 'Aperol, peneče vino, soda, led in rezina pomaranče', priceCents: 750, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-92', code: 'ALK-10', name: 'Hugo Spritz 0,25 l', category: 'alcohol', description: 'Bezgov sirup, peneče vino, soda, meta in limeta', priceCents: 750, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-93', code: 'ALK-11', name: 'Gin Tonic 0,25 l', category: 'alcohol', description: 'Premium suhi gin, tonic, led in brinove jagode', priceCents: 790, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-83', code: 'ALK-01', name: 'Točeno svetlo pivo (Laško / Union) 0,5 l', category: 'beer', description: 'Sveže natočeno slovensko svetlo pivo 0,5 l', priceCents: 390, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-84', code: 'ALK-02', name: 'Točeno svetlo pivo (Laško / Union) 0,3 l', category: 'beer', description: 'Sveže natočeno slovensko svetlo pivo 0,3 l', priceCents: 310, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-85', code: 'ALK-03', name: 'Stekleničeno pivo 0,5 l (svetlo / temno)', category: 'beer', description: 'Laško Zlatorog, Union ali temno pivo v steklenici 0,5 l', priceCents: 390, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar', trackStock: true, onHand: 40, par: 72, lowAt: 12, stockUnit: 'stekl.' }),
+  makeMenuItem({ id: 'item-86', code: 'ALK-04', name: 'Radler grenivka / limona 0,5 l', category: 'beer', description: 'Osvežilna mešanica piva in sadnega soka', priceCents: 380, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, gluten', modifierGroupIds: [] }, { station: 'bar', trackStock: true, onHand: 24, par: 48, lowAt: 8, stockUnit: 'stekl.' }),
+  makeMenuItem({ id: 'item-87', code: 'ALK-05', name: 'Brezalkoholno pivo 0,0 % (0,5 l)', category: 'beer', description: 'Brezalkoholno pivo 0,0 % v steklenici', priceCents: 370, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten', modifierGroupIds: [] }, { station: 'bar', trackStock: true, onHand: 16, par: 24, lowAt: 6, stockUnit: 'stekl.' }),
+  makeMenuItem({ id: 'item-88', code: 'ALK-06', name: 'Belo vino (Malvazija / Haložan) 0,1 l', category: 'wine', description: 'Sveže suho belo vino hišnega vinarja', priceCents: 320, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-89', code: 'ALK-07', name: 'Rdeče vino (Refošk / Cabernet) 0,1 l', category: 'wine', description: 'Polno rdeče vino z obale ali Goriških brd', priceCents: 340, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-90', code: 'ALK-08', name: 'Špricer (belo vino + Radenska 0,2 l)', category: 'wine', description: 'Klasični špricer iz hišnega belega vina in Radenske', priceCents: 330, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-91', code: 'ALK-09', name: 'Aperol Spritz 0,25 l', category: 'cocktails', description: 'Aperol, peneče vino, soda, led in rezina pomaranče', priceCents: 750, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-92', code: 'ALK-10', name: 'Hugo Spritz 0,25 l', category: 'cocktails', description: 'Bezgov sirup, peneče vino, soda, meta in limeta', priceCents: 750, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, sulfiti', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-93', code: 'ALK-11', name: 'Gin Tonic 0,25 l', category: 'cocktails', description: 'Premium suhi gin, tonic, led in brinove jagode', priceCents: 790, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol', modifierGroupIds: [] }, { station: 'bar' }),
   makeMenuItem({ id: 'item-94', code: 'ALK-12', name: 'Pelinkovec / Jägermeister 0,03 l', category: 'alcohol', description: 'Zeliščni grenki liker z ledom in limono', priceCents: 360, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol', modifierGroupIds: ['mod-drink-ice'] }, { station: 'bar' }),
   makeMenuItem({ id: 'item-95', code: 'ALK-13', name: 'Borovničevec / Viljamovka 0,03 l', category: 'alcohol', description: 'Domači borovničev liker ali hruškovo žganje', priceCents: 380, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol', modifierGroupIds: [] }, { station: 'bar' }),
-  makeMenuItem({ id: 'item-96', code: 'ALK-14', name: 'Whiskey / Rum Cola 0,25 l', category: 'alcohol', description: 'Klasična mešanica z ledom in limeto', priceCents: 690, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, kofein', modifierGroupIds: [] }, { station: 'bar' }),
+  makeMenuItem({ id: 'item-96', code: 'ALK-14', name: 'Whiskey / Rum Cola 0,25 l', category: 'cocktails', description: 'Klasična mešanica z ledom in limeto', priceCents: 690, taxCategory: 'standard', available: true, archived: false, ingredientsAllergens: 'Alkohol, kofein', modifierGroupIds: [] }, { station: 'bar' }),
 
   // Dodatne klasične sladice
   makeMenuItem({ id: 'item-97', code: 'SLA-04', name: 'Domače palačinke (2 kom)', category: 'desserts', description: 'Dve sveže pečeni palačinki z izbranim nadevom in sladkorjem v prahu', priceCents: 550, taxCategory: 'reduced', available: true, archived: false, ingredientsAllergens: 'Gluten, mleko, jajce', modifierGroupIds: ['mod-pancake-fill'] }, { station: 'pastry' }),
@@ -897,7 +897,7 @@ export function buildSeed(now: Date): {
     let lineDiscountRuleId: string | null = null;
 
     if (dayOfWeek >= 1 && dayOfWeek <= 5 && totalMinutes >= 15 * 60 && totalMinutes < 18 * 60) {
-      if (item.category === 'drinks') {
+      if (['drinks', 'beer', 'wine', 'alcohol', 'cocktails'].includes(item.category)) {
         lineDiscountType = 'happy_hour';
         lineDiscountKind = 'percent';
         lineDiscountValue = 25;
@@ -1471,6 +1471,7 @@ export function buildSeed(now: Date): {
     halfPaid?: boolean;
   }): Order => {
     const num = nextOrdNum++;
+    const isDraft = cfg.serviceStatus === 'draft';
     const ord: Order = {
       id: `ord-${num}`,
       orderNumber: `RAC-${num}`,
@@ -1484,8 +1485,8 @@ export function buildSeed(now: Date): {
       shiftId: 'shift-today',
       serviceStatus: cfg.serviceStatus,
       paymentStatus: 'unpaid',
-      openedAt: ago(cfg.sentAgo + 3),
-      sentAt: ago(cfg.sentAgo),
+      openedAt: ago(isDraft ? 2 : cfg.sentAgo + 3),
+      sentAt: isDraft ? null : ago(cfg.sentAgo),
       closedAt: null,
       lines: cfg.lines,
       prepNote: cfg.prepNote || '',
@@ -1505,8 +1506,8 @@ export function buildSeed(now: Date): {
       payments: [],
       refunds: [],
       timeline: [
-        { timestamp: ago(cfg.sentAgo + 3), description: 'Naročilo odprto', operatorName: cfg.op.name },
-        { timestamp: ago(cfg.sentAgo), description: 'Naročilo poslano v kuhinjo', operatorName: cfg.op.name },
+        { timestamp: ago(isDraft ? 2 : cfg.sentAgo + 3), description: 'Naročilo odprto', operatorName: cfg.op.name },
+        ...(isDraft ? [] : [{ timestamp: ago(cfg.sentAgo), description: 'Naročilo poslano v kuhinjo', operatorName: cfg.op.name }]),
       ],
       reservationId: null,
     };
@@ -1584,7 +1585,7 @@ export function buildSeed(now: Date): {
   const l4 = buildLiveOrder({
     tableNumber: 6,
     type: 'dine_in',
-    guests: 5,
+    guests: 4,
     customer: customers[9],
     op: initialOperators[1],
     sentAgo: 17,
@@ -1626,10 +1627,10 @@ export function buildSeed(now: Date): {
     guests: 2,
     customer: null,
     op: initialOperators[0],
-    sentAgo: 1,
-    serviceStatus: 'sent',
+    sentAgo: 0,
+    serviceStatus: 'draft',
     lines: [
-      makeLiveLine('item-1', 1, 1, null),
+      makeLiveLine('item-1', 1, null, null),
       makeLiveLine('item-12', 1, null, null),
       makeLiveLine('item-25', 2, null, null),
     ],

@@ -549,38 +549,45 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
           <div className="flex flex-col gap-2.5 border-b border-dashed border-[#DEDFD8] pb-4">
             {order.lines
               .filter((l) => !l.voided)
-              .map((line) => (
-                <div key={line.id} className="flex flex-col gap-0.5">
-                  <div className="flex justify-between items-start">
-                    <span className="font-semibold">
-                      {line.quantity}× {line.nameSnapshot}
-                    </span>
-                    <span className="tabular-nums">{formatCents(line.lineTotalCents)}</span>
-                  </div>
-                  {line.selectedModifiers.map((mod, idx) => (
-                    <div key={idx} className="flex justify-between text-[11px] text-[#63635D] pl-4">
-                      <span>+ {mod.optionName}</span>
-                      {mod.priceDeltaCents > 0 && (
-                        <span className="tabular-nums">
-                          +{formatCents(mod.priceDeltaCents * line.quantity)}
-                        </span>
-                      )}
-                    </div>
-                  ))}
-                  {line.lineNote && (
-                    <p className="text-[11px] text-[#63635D] italic pl-4">"{line.lineNote}"</p>
-                  )}
-                  {line.lineDiscountCents !== 0 && (
-                    <div className="flex justify-between text-[11px] text-[#AD3030] pl-4">
-                      <span>{line.lineDiscountLabel || 'Popust'}</span>
-                      <span className="tabular-nums">
-                        {line.lineDiscountCents > 0 ? '−' : ''}
-                        {formatCents(Math.abs(line.lineDiscountCents))}
+              .map((line) => {
+                const netLineCents = Math.max(0, line.lineTotalCents - line.lineDiscountCents);
+                return (
+                  <div key={line.id} className="flex flex-col gap-0.5">
+                    <div className="flex justify-between items-start gap-2">
+                      <span className="font-semibold">
+                        {line.quantity}× {line.nameSnapshot}
+                      </span>
+                      <span className="tabular-nums font-semibold shrink-0">
+                        {formatCents(netLineCents)}
                       </span>
                     </div>
-                  )}
-                </div>
-              ))}
+                    {line.selectedModifiers.map((mod, idx) => (
+                      <div key={idx} className="flex justify-between text-[11px] text-[#63635D] pl-4">
+                        <span>+ {mod.optionName}</span>
+                        {mod.priceDeltaCents > 0 && (
+                          <span className="tabular-nums">
+                            +{formatCents(mod.priceDeltaCents * line.quantity)}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                    {line.lineNote && (
+                      <p className="text-[11px] text-[#63635D] italic pl-4">"{line.lineNote}"</p>
+                    )}
+                    {line.lineDiscountCents !== 0 && (
+                      <div className="flex justify-between text-[11px] text-[#AD3030] pl-4">
+                        <span>
+                          {line.lineDiscountLabel || 'Popust'} (osnova {formatCents(line.lineTotalCents)})
+                        </span>
+                        <span className="tabular-nums">
+                          {line.lineDiscountCents > 0 ? '−' : ''}
+                          {formatCents(Math.abs(line.lineDiscountCents))}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
           </div>
 
           {/* Financial Totals & DDV/PDV Breakdown */}

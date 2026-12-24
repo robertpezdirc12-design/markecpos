@@ -56,10 +56,10 @@ const COFFEE_AND_SOFT_TUPLES: CatalogTuple[] = [
   ['bev-043', 'KAV-53', 'Črni ali zeleni čaj (Earl Grey / Sencha)', 'coffee', 270, 'reduced', 'Kakovostni čaj v filter vrečki ali lističih', 'Kofein', []],
   ['bev-044', 'KAV-54', 'Sveži ingverjev čaj z medom in limono', 'coffee', 360, 'reduced', 'Naravni napitek iz svežega ingverja, limone in medu', 'Brez', [], undefined, [['raw-lemon', 'Sveže limone (šank)', 0.05, 'kg']]],
   ['bev-045', 'KAV-55', 'Sveži metin čaj z medom', 'coffee', 340, 'reduced', 'Poparek svežih listov mete v čajniku', 'Brez', []],
-  ['bev-046', 'KAV-56', 'Kuhano vino rdeče (0,2 l)', 'coffee', 390, 'standard', 'Vroče rdeče vino s cimetom, klinčki in pomarančo', 'Alkohol, sulfiti', [], undefined, [['raw-wine-red', 'Odprto rdeče vino (Refošk / Teran)', 0.18, 'l']]],
-  ['bev-047', 'KAV-57', 'Kuhano vino belo (0,2 l)', 'coffee', 390, 'standard', 'Vroče belo vino z začimbami in limono', 'Alkohol, sulfiti', [], undefined, [['raw-wine-white', 'Odprto belo vino (Malvazija / Haložan)', 0.18, 'l']]],
-  ['bev-048', 'KAV-58', 'Kuhani gin s cimetom in pomarančo (0,2 l)', 'coffee', 590, 'standard', 'Topel jabolčni sok z ginom in zimskimi začimbami', 'Alkohol', [], undefined, [['raw-gin', 'Hišni suhi gin (šank zaloga)', 0.03, 'l']]],
-  ['bev-049', 'KAV-59', 'Kuhani Aperol / Teran (0,2 l)', 'coffee', 550, 'standard', 'Topel aromatični zimski napitek z začimbami', 'Alkohol, sulfiti', []],
+  ['bev-046', 'KAV-56', 'Kuhano vino rdeče (0,2 l)', 'wine', 390, 'standard', 'Vroče rdeče vino s cimetom, klinčki in pomarančo', 'Alkohol, sulfiti', [], undefined, [['raw-wine-red', 'Odprto rdeče vino (Refošk / Teran)', 0.18, 'l']]],
+  ['bev-047', 'KAV-57', 'Kuhano vino belo (0,2 l)', 'wine', 390, 'standard', 'Vroče belo vino z začimbami in limono', 'Alkohol, sulfiti', [], undefined, [['raw-wine-white', 'Odprto belo vino (Malvazija / Haložan)', 0.18, 'l']]],
+  ['bev-048', 'KAV-58', 'Kuhani gin s cimetom in pomarančo (0,2 l)', 'cocktails', 590, 'standard', 'Topel jabolčni sok z ginom in zimskimi začimbami', 'Alkohol', [], undefined, [['raw-gin', 'Hišni suhi gin (šank zaloga)', 0.03, 'l']]],
+  ['bev-049', 'KAV-59', 'Kuhani Aperol / Teran (0,2 l)', 'cocktails', 550, 'standard', 'Topel aromatični zimski napitek z začimbami', 'Alkohol, sulfiti', []],
   ['bev-050', 'KAV-60', 'Medica / Vroče mleko z medom', 'coffee', 260, 'reduced', 'Toplo mleko z domačim cvetličnim medom', 'Mleko', [], undefined, [[...MILK_REF_L]]],
 
   // ==================== VODE & MINERALNE VODE (drinks) ====================

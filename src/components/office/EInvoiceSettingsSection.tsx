@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { RestaurantSettings } from '../../types';
 import { formatCents } from '../../lib/totals';
+import { validateTaxId } from '../../lib/fiscal';
 import {
   EINVOICE_PROVIDER_META,
   EInvoiceIssuerSettings,
@@ -51,29 +52,37 @@ export function EInvoiceSettingsSection({
   const [log, setLog] = useState<EInvoiceLogEntry[]>(() => loadEInvoiceLog());
   const ujpStats = getUjpUsageStats();
 
-  const regValid = isValidRegistrationNumber(form.registrationNumber);
-  const ibanValid = isValidIban(form.iban);
-  const hasCoreData =
-    Boolean(form.registrationNumber.replace(/\s+/g, '')) &&
-    regValid &&
-    Boolean(form.iban.replace(/\s+/g, '')) &&
-    ibanValid;
+  const regDigits = form.registrationNumber.replace(/\s+/g, '');
+  const regValid = Boolean(regDigits) && isValidRegistrationNumber(form.registrationNumber);
+  const ibanClean = form.iban.replace(/\s+/g, '');
+  const ibanValid = Boolean(ibanClean) && isValidIban(form.iban);
+  const vatTrimmed = form.vatId.trim();
+  const vatCheck = validateTaxId(form.country === 'HR' ? 'HR' : 'SI', vatTrimmed);
+  const vatValid = Boolean(vatTrimmed) && vatCheck.valid;
+  const hasCoreData = regValid && ibanValid && (!form.isVatPayer || vatValid);
 
   const handleSave = () => {
     if (!regValid) {
-      onShowToast('Matična številka mora imeti natančno 10 števk.', 'error');
+      onShowToast('Matična številka je obvezna in mora imeti natančno 10 števk.', 'error');
+      return;
+    }
+    if (form.isVatPayer && !vatValid) {
+      onShowToast(vatTrimmed ? vatCheck.message : 'Vnesite veljaven ID za DDV.', 'error');
       return;
     }
     if (!ibanValid) {
-      onShowToast('Vneseni IBAN ni veljaven (preverite kontrolno številko).', 'error');
+      onShowToast(
+        ibanClean ? 'Vneseni IBAN ni veljaven (preverite kontrolno številko).' : 'IBAN bančnega računa je obvezen.',
+        'error'
+      );
       return;
     }
     const normalized: EInvoiceIssuerSettings = {
       ...form,
-      registrationNumber: form.registrationNumber.replace(/\s+/g, ''),
+      registrationNumber: regDigits,
       iban: formatIbanDisplay(form.iban),
       bic: form.bic.trim().toUpperCase(),
-      vatId: form.vatId.trim().toUpperCase(),
+      vatId: vatTrimmed.toUpperCase(),
       defaultPaymentDueDays: Math.max(0, Math.min(180, Number(form.defaultPaymentDueDays) || 0)),
     };
     saveIssuerEInvoiceSettings(normalized);
@@ -113,7 +122,7 @@ export function EInvoiceSettingsSection({
           ) : (
             <>
               <AlertCircle className="w-4 h-4" />
-              Manjka matična št. ali IBAN
+              Manjkajo obvezni podatki izdajatelja
             </>
           )}
         </div>
@@ -194,24 +203,35 @@ export function EInvoiceSettingsSection({
               !regValid ? 'border-[#AD3030] bg-[#FDECEC]/40' : 'border-[#DEDFD8] bg-white'
             }`}
           />
-          {!regValid && (
+          {!regValid ? (
             <p className="text-[11px] text-[#AD3030] mt-1">
-              Mora vsebovati natančno 10 številk.
+              {regDigits ? 'Mora vsebovati natančno 10 številk.' : 'Obvezno polje — vnesite 10-mestno matično številko.'}
             </p>
+          ) : (
+            <p className="text-[11px] text-[#256044] mt-1">Veljavna 10-mestna matična številka.</p>
           )}
         </div>
 
         <div>
           <label className="block text-[12px] font-semibold text-[#282824] mb-1">
-            ID za DDV
+            ID za DDV {form.isVatPayer ? '*' : ''}
           </label>
           <input
             type="text"
             value={form.vatId}
             onChange={(e) => setForm((prev) => ({ ...prev, vatId: e.target.value }))}
             placeholder="SI10090282"
-            className="w-full h-[38px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-mono uppercase"
+            className={`w-full h-[38px] px-3 rounded-md border text-[13px] font-mono uppercase ${
+              !vatValid ? 'border-[#AD3030] bg-[#FDECEC]/40' : 'border-[#DEDFD8] bg-white'
+            }`}
           />
+          {!vatValid ? (
+            <p className="text-[11px] text-[#AD3030] mt-1">
+              {vatTrimmed ? vatCheck.message : 'Vnesite veljaven ID za DDV (prazno polje ni veljavno).'}
+            </p>
+          ) : (
+            <p className="text-[11px] text-[#256044] mt-1">{vatCheck.message}</p>
+          )}
         </div>
 
         <div className="flex items-end pb-1.5">
@@ -244,10 +264,12 @@ export function EInvoiceSettingsSection({
               !ibanValid ? 'border-[#AD3030] bg-[#FDECEC]/40' : 'border-[#DEDFD8] bg-white'
             }`}
           />
-          {!ibanValid && (
+          {!ibanValid ? (
             <p className="text-[11px] text-[#AD3030] mt-1">
-              Neveljavna kontrolna vsota IBAN (MOD 97).
+              {ibanClean ? 'Neveljavna kontrolna vsota IBAN (MOD 97).' : 'Obvezno polje — vnesite IBAN.'}
             </p>
+          ) : (
+            <p className="text-[11px] text-[#256044] mt-1">Veljaven IBAN.</p>
           )}
         </div>
 

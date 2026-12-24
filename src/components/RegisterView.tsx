@@ -22,6 +22,7 @@ import {
   activeScheduledRules,
   needsManagerForItemDiscount,
   scheduledRuleBadgeText,
+  scheduledRuleDiscountCents,
   scheduledRuleForItem,
   scheduledRuleLabel,
 } from '../lib/discounts';
@@ -346,15 +347,27 @@ export function RegisterView({
 
     let nextLines: OrderLine[];
     if (existingIndex >= 0) {
-      nextLines = currentOrder.lines.map((l, idx) =>
-        idx === existingIndex
-          ? {
-              ...l,
-              quantity: l.quantity + 1,
-              lineTotalCents: l.unitPriceCentsSnapshot * (l.quantity + 1),
-            }
-          : l
-      );
+      const hhRule = scheduledRuleForItem(discountRules, item, now);
+      nextLines = currentOrder.lines.map((l, idx) => {
+        if (idx !== existingIndex) return l;
+        const nextQty = l.quantity + 1;
+        const shouldApplyHh =
+          hhRule && (l.lineDiscountType === 'none' || l.lineDiscountType === 'happy_hour');
+        return {
+          ...l,
+          quantity: nextQty,
+          lineTotalCents: l.unitPriceCentsSnapshot * nextQty,
+          ...(shouldApplyHh
+            ? {
+                lineDiscountType: 'happy_hour' as const,
+                lineDiscountKind: hhRule.kind,
+                lineDiscountValue: hhRule.value,
+                lineDiscountLabel: scheduledRuleLabel(hhRule),
+                lineDiscountRuleId: hhRule.id,
+              }
+            : {}),
+        };
+      });
     } else {
       nextLines = [
         ...currentOrder.lines,
@@ -422,6 +435,8 @@ export function RegisterView({
     }
 
     const nextQty = line.quantity + delta;
+    const lineItem = menuItemsMap.get(line.menuItemId);
+    const activeHh = lineItem ? scheduledRuleForItem(discountRules, lineItem, now) : null;
     const nextLines =
       nextQty <= 0
         ? currentOrder.lines.filter((l) => l.id !== lineId)
@@ -431,6 +446,15 @@ export function RegisterView({
                   ...l,
                   quantity: nextQty,
                   lineTotalCents: l.unitPriceCentsSnapshot * nextQty,
+                  ...(activeHh && (l.lineDiscountType === 'none' || l.lineDiscountType === 'happy_hour')
+                    ? {
+                        lineDiscountType: 'happy_hour' as const,
+                        lineDiscountKind: activeHh.kind,
+                        lineDiscountValue: activeHh.value,
+                        lineDiscountLabel: scheduledRuleLabel(activeHh),
+                        lineDiscountRuleId: activeHh.id,
+                      }
+                    : {}),
                 }
               : l
           );
@@ -1147,16 +1171,23 @@ export function RegisterView({
                 item.priceCents,
                 activePriceList
               );
+              const hhDiscountCents =
+                hhRule && !itemMeta?.priceAtSale && !itemMeta?.freeHiddenOnReceipt
+                  ? scheduledRuleDiscountCents(hhRule, resolvedTilePrice.priceCents)
+                  : 0;
+              const displayUnitCents = Math.max(0, resolvedTilePrice.priceCents - hhDiscountCents);
+              const hasHhPrice = hhDiscountCents > 0;
               const priceLabel = itemMeta?.priceAtSale
                 ? 'Po vnosu'
                 : itemMeta?.freeHiddenOnReceipt
                 ? '0,00 €'
-                : formatCents(resolvedTilePrice.priceCents);
+                : formatCents(displayUnitCents);
+              const grossPriceLabel = formatCents(resolvedTilePrice.priceCents);
               const isFromPriceList =
                 !itemMeta?.priceAtSale &&
                 !itemMeta?.freeHiddenOnReceipt &&
                 resolvedTilePrice.fromPriceList;
-              const ariaName = `${item.name}, ${priceLabel}${isFromPriceList ? ` (cenik ${activePriceList?.name})` : ''}${badgeAria}`;
+              const ariaName = `${item.name}, ${priceLabel}${hasHhPrice ? ` (redna cena ${grossPriceLabel})` : ''}${isFromPriceList ? ` (cenik ${activePriceList?.name})` : ''}${badgeAria}`;
 
               if (tileStyle === 'compact') {
                 return (
@@ -1182,13 +1213,20 @@ export function RegisterView({
                         {item.code}
                       </span>
                     </div>
-                    <div className="flex items-center justify-between w-full">
-                      <span
-                        className={`font-bold text-[15px] tabular-nums ${
-                          isFromPriceList ? 'text-[#3D580B]' : 'text-[#282824]'
-                        }`}
-                      >
-                        {priceLabel}
+                    <div className="flex items-center justify-between w-full gap-1">
+                      <span className="flex items-baseline gap-1.5 tabular-nums">
+                        <span
+                          className={`font-bold text-[15px] ${
+                            hasHhPrice || isFromPriceList ? 'text-[#3D580B]' : 'text-[#282824]'
+                          }`}
+                        >
+                          {priceLabel}
+                        </span>
+                        {hasHhPrice && (
+                          <span className="text-[11px] text-[#63635D] line-through">
+                            {grossPriceLabel}
+                          </span>
+                        )}
                       </span>
                       {badgeNode}
                     </div>
@@ -1229,12 +1267,19 @@ export function RegisterView({
                       {tileLabel}
                     </span>
                     <div className="mt-1.5 flex items-center justify-between w-full gap-1">
-                      <span
-                        className={`font-bold text-[15px] leading-none tabular-nums ${
-                          isFromPriceList ? 'text-[#3D580B]' : 'text-[#282824]'
-                        }`}
-                      >
-                        {priceLabel}
+                      <span className="flex items-baseline gap-1.5 tabular-nums">
+                        <span
+                          className={`font-bold text-[15px] leading-none ${
+                            hasHhPrice || isFromPriceList ? 'text-[#3D580B]' : 'text-[#282824]'
+                          }`}
+                        >
+                          {priceLabel}
+                        </span>
+                        {hasHhPrice && (
+                          <span className="text-[11px] leading-none text-[#63635D] line-through">
+                            {grossPriceLabel}
+                          </span>
+                        )}
                       </span>
                       {badgeNode}
                     </div>
@@ -1510,9 +1555,16 @@ export function RegisterView({
                       )}
                     </div>
 
-                    <span className="font-bold text-[14px] text-[#282824] tabular-nums shrink-0">
-                      {formatCents(line.lineTotalCents)}
-                    </span>
+                    <div className="text-right tabular-nums shrink-0">
+                      <span className="font-bold text-[14px] text-[#282824] block">
+                        {formatCents(Math.max(0, line.lineTotalCents - line.lineDiscountCents))}
+                      </span>
+                      {line.lineDiscountCents > 0 && (
+                        <span className="text-[11px] text-[#63635D] line-through block">
+                          {formatCents(line.lineTotalCents)}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   {!line.voided && (
@@ -1807,6 +1859,11 @@ export function RegisterView({
         isOpen={Boolean(selectedMenuItem)}
         item={selectedMenuItem}
         editingLine={editingLine}
+        hhRule={
+          selectedMenuItem && !editingLine
+            ? scheduledRuleForItem(discountRules, selectedMenuItem, now)
+            : null
+        }
         maxQuantity={
           selectedMenuItem
             ? availableToAdd(selectedMenuItem, currentOrder) +
@@ -1878,14 +1935,24 @@ export function RegisterView({
             return;
           }
           const nowIso = new Date().toISOString();
-          recalcAndUpdate({
-            ...currentOrder,
-            orderDiscounts: [...currentOrder.orderDiscounts, od],
+          const prelim = recalculateOrderTotals(
+            {
+              ...currentOrder,
+              orderDiscounts: [...currentOrder.orderDiscounts, od],
+            },
+            settings,
+            menuItemsMap,
+            discountRulesMap
+          );
+          const resolvedAmt =
+            prelim.orderDiscounts.find((d) => d.id === od.id)?.amountCents ?? od.amountCents;
+          onUpdateOrder({
+            ...prelim,
             timeline: [
-              ...currentOrder.timeline,
+              ...prelim.timeline,
               {
                 timestamp: nowIso,
-                description: `Uporabljen ${od.name} (−${formatCents(od.amountCents)}), razlog: ${od.reason}${od.approvedBy ? `, odobril/a ${od.approvedBy}` : ''}`,
+                description: `Uporabljen ${od.name} (−${formatCents(resolvedAmt)}), razlog: ${od.reason}${od.approvedBy ? `, odobril/a ${od.approvedBy}` : ''}`,
                 operatorName: activeOperator.name,
               },
             ],

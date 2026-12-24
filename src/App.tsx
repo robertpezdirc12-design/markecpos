@@ -394,10 +394,56 @@ export function App() {
       });
     }
 
-    const updatedSource = recalculateOrderTotals(
+    const origAfterLines = Math.max(
+      0,
+      sourceOrder.subtotalCents - sourceOrder.compCents - sourceOrder.lineDiscountCents
+    );
+    const movedAfterLines = movedLines
+      .filter((l) => !l.voided)
+      .reduce((s, l) => s + Math.max(0, l.lineTotalCents - l.lineDiscountCents), 0);
+
+    const stayDiscounts: typeof sourceOrder.orderDiscounts = [];
+    const movedDiscounts: typeof sourceOrder.orderDiscounts = [];
+    const tsBase = Date.now();
+    sourceOrder.orderDiscounts.forEach((od, idx) => {
+      if (od.kind === 'percent') {
+        stayDiscounts.push({
+          ...od,
+          source: od.source === 'coupon' ? 'manual' : od.source,
+          ruleId: od.source === 'coupon' ? null : od.ruleId,
+        });
+        movedDiscounts.push({
+          ...od,
+          id: `od-split-${tsBase}-${idx}`,
+          source: od.source === 'coupon' ? 'manual' : od.source,
+          ruleId: od.source === 'coupon' ? null : od.ruleId,
+          amountCents: 0,
+        });
+      } else {
+        const movedVal =
+          origAfterLines > 0
+            ? Math.round((od.value * movedAfterLines) / origAfterLines)
+            : 0;
+        const stayVal = Math.max(0, od.value - movedVal);
+        if (stayVal > 0) {
+          stayDiscounts.push({ ...od, value: stayVal, amountCents: 0 });
+        }
+        if (movedVal > 0) {
+          movedDiscounts.push({
+            ...od,
+            id: `od-split-${tsBase}-${idx}`,
+            value: movedVal,
+            amountCents: 0,
+          });
+        }
+      }
+    });
+
+    let updatedSource = recalculateOrderTotals(
       {
         ...sourceOrder,
         lines: remainingLines,
+        orderDiscounts: stayDiscounts,
         timeline: [
           ...sourceOrder.timeline,
           {
@@ -420,12 +466,13 @@ export function App() {
       null,
       null
     );
-    const splitOrder = recalculateOrderTotals(
+    let splitOrder = recalculateOrderTotals(
       {
         ...freshDraft,
         customerId: sourceOrder.customerId,
         customerName: sourceOrder.customerName,
         lines: movedLines,
+        orderDiscounts: movedDiscounts,
         sentAt: hasSentInMoved ? nowIso : null,
         serviceStatus: hasSentInMoved ? 'sent' : 'draft',
         timeline: [
@@ -441,6 +488,72 @@ export function App() {
       menuItemsMap,
       discountRulesMap
     );
+
+    // Uskladi morebitno zaokrožitveno razliko 1 centa, da je vsota delov enaka izvirnemu računu do centa
+    const centDiff =
+      updatedSource.totalDueCents + splitOrder.totalDueCents - sourceOrder.totalDueCents;
+    if (centDiff !== 0) {
+      if (splitOrder.orderDiscounts.length > 0) {
+        const lastIdx = splitOrder.orderDiscounts.length - 1;
+        const fixedDiscounts = splitOrder.orderDiscounts.map((d, i) =>
+          i === lastIdx
+            ? {
+                ...d,
+                kind: 'amount' as const,
+                value: Math.max(0, d.amountCents + centDiff),
+              }
+            : d
+        );
+        splitOrder = recalculateOrderTotals(
+          { ...splitOrder, orderDiscounts: fixedDiscounts },
+          settings,
+          menuItemsMap,
+          discountRulesMap
+        );
+      } else if (centDiff > 0) {
+        splitOrder = recalculateOrderTotals(
+          {
+            ...splitOrder,
+            orderDiscounts: [
+              {
+                id: `od-round-${tsBase}`,
+                ruleId: null,
+                name: 'Izravnava zaokrožitve',
+                kind: 'amount',
+                value: centDiff,
+                source: 'manual',
+                couponCode: null,
+                reason: 'Uskladitev delitve računa do centa',
+                approvedBy: null,
+                appliedAt: nowIso,
+                amountCents: centDiff,
+                note: null,
+              },
+            ],
+          },
+          settings,
+          menuItemsMap,
+          discountRulesMap
+        );
+      } else if (updatedSource.orderDiscounts.length > 0) {
+        const lastIdx = updatedSource.orderDiscounts.length - 1;
+        const fixedDiscounts = updatedSource.orderDiscounts.map((d, i) =>
+          i === lastIdx
+            ? {
+                ...d,
+                kind: 'amount' as const,
+                value: Math.max(0, d.amountCents + centDiff),
+              }
+            : d
+        );
+        updatedSource = recalculateOrderTotals(
+          { ...updatedSource, orderDiscounts: fixedDiscounts },
+          settings,
+          menuItemsMap,
+          discountRulesMap
+        );
+      }
+    }
 
     saveOrder(updatedSource);
     const savedSplit = saveOrder(splitOrder);

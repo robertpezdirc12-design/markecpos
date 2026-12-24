@@ -100,6 +100,7 @@ export function SettingsView({
 }: SettingsViewProps) {
   // Local form state for settings
   const [name, setName] = useState(settings.restaurantName || settings.name || 'Bistro Lipa');
+  const [nameError, setNameError] = useState('');
   const [address, setAddress] = useState(settings.address || '');
   const [phone, setPhone] = useState(settings.phone || '');
   const [taxRatePercent, setTaxRatePercent] = useState(settings.taxRatePercent.toString());
@@ -503,6 +504,13 @@ export function SettingsView({
 
   // Save Settings handler
   const handleSaveAllSettings = () => {
+    if (!name.trim()) {
+      setNameError('Ime lokala ne sme biti prazno.');
+      onShowToast('Vnesite ime lokala.', 'error');
+      return;
+    }
+    setNameError('');
+
     const parsedTax = parseFloat(taxRatePercent);
     const parsedReducedTax = parseFloat(taxRateReducedPercent);
     const parsedSC = parseFloat(serviceChargePercent);
@@ -522,37 +530,37 @@ export function SettingsView({
 
     const updated: RestaurantSettings = {
       ...settings,
-      name: name.trim() || 'Bistro Lipa',
-      restaurantName: name.trim() || 'Bistro Lipa',
+      name: name.trim(),
+      restaurantName: name.trim(),
       address: address.trim(),
       phone: phone.trim(),
-      taxRatePercent: parsedTax,
-      taxRateReducedPercent: parsedReducedTax,
-      serviceChargeEnabled,
-      serviceChargePercent: isNaN(parsedSC) ? 0 : parsedSC,
-      receiptHeader: receiptHeader.trim(),
-      receiptFooter: receiptFooter.trim(),
-      receiptTaxId: receiptTaxId.trim(),
-      businessPremiseId: businessPremiseId.trim() || preset.premisePlaceholder,
-      deviceId: deviceId.trim() || preset.devicePlaceholder,
-      fiscalCountry,
-      fiscalEnv,
-      fiscalOfflineMode,
-      internalActNumber: internalActNumber.trim(),
-      premiseStreet: premiseStreet.trim(),
-      premiseHouseNumber: premiseHouseNumber.trim(),
-      premisePostalCode: premisePostalCode.trim(),
-      premiseCity: premiseCity.trim(),
-      premiseCadastralNumber: premiseCadastralNumber.trim(),
-      premiseBuildingNumber: premiseBuildingNumber.trim(),
-      premiseBuildingSectionNumber: premiseBuildingSectionNumber.trim(),
-      premiseWorkingHours: premiseWorkingHours.trim(),
-      premiseRegisteredAt,
+      taxRatePercent: authEmail ? parsedTax : settings.taxRatePercent,
+      taxRateReducedPercent: authEmail ? parsedReducedTax : settings.taxRateReducedPercent,
+      serviceChargeEnabled: authEmail ? serviceChargeEnabled : settings.serviceChargeEnabled,
+      serviceChargePercent: authEmail ? (isNaN(parsedSC) ? 0 : parsedSC) : settings.serviceChargePercent,
+      receiptHeader: authEmail ? receiptHeader.trim() : settings.receiptHeader,
+      receiptFooter: authEmail ? receiptFooter.trim() : settings.receiptFooter,
+      receiptTaxId: authEmail ? receiptTaxId.trim() : settings.receiptTaxId,
+      businessPremiseId: authEmail ? (businessPremiseId.trim() || preset.premisePlaceholder) : settings.businessPremiseId,
+      deviceId: authEmail ? (deviceId.trim() || preset.devicePlaceholder) : settings.deviceId,
+      fiscalCountry: authEmail ? fiscalCountry : settings.fiscalCountry,
+      fiscalEnv: authEmail ? fiscalEnv : settings.fiscalEnv,
+      fiscalOfflineMode: authEmail ? fiscalOfflineMode : settings.fiscalOfflineMode,
+      internalActNumber: authEmail ? internalActNumber.trim() : settings.internalActNumber,
+      premiseStreet: authEmail ? premiseStreet.trim() : settings.premiseStreet,
+      premiseHouseNumber: authEmail ? premiseHouseNumber.trim() : settings.premiseHouseNumber,
+      premisePostalCode: authEmail ? premisePostalCode.trim() : settings.premisePostalCode,
+      premiseCity: authEmail ? premiseCity.trim() : settings.premiseCity,
+      premiseCadastralNumber: authEmail ? premiseCadastralNumber.trim() : settings.premiseCadastralNumber,
+      premiseBuildingNumber: authEmail ? premiseBuildingNumber.trim() : settings.premiseBuildingNumber,
+      premiseBuildingSectionNumber: authEmail ? premiseBuildingSectionNumber.trim() : settings.premiseBuildingSectionNumber,
+      premiseWorkingHours: authEmail ? premiseWorkingHours.trim() : settings.premiseWorkingHours,
+      premiseRegisteredAt: authEmail ? premiseRegisteredAt : settings.premiseRegisteredAt,
       kdsWarnMinutes: parsedWarn,
       kdsLateMinutes: parsedLate,
       registerTileStyle,
       printerPaperWidth,
-      vkrSerialNumber: vkrSerialNumber.trim(),
+      vkrSerialNumber: authEmail ? vkrSerialNumber.trim() : settings.vkrSerialNumber,
       workTimeBreakMode,
       workTimeReviewDay: Math.min(7, Math.max(0, Math.round(Number(workTimeReviewDay) || 0))),
       preventClockOutWithOpenOrders,
@@ -567,6 +575,10 @@ export function SettingsView({
 
   // Add / Edit Operator
   const handleOpenOpModal = (op?: Operator) => {
+    if (!authEmail) {
+      onShowToast('Upravljanje operaterjev in PIN kod je na voljo po prijavi z Google računom.', 'warning');
+      return;
+    }
     if (op) {
       setEditingOp(op);
       setOpName(op.name);
@@ -715,14 +727,25 @@ export function SettingsView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-[13px]">
             <div>
               <label className="font-medium text-[#282824] block mb-1">
-                Ime lokala
+                Ime lokala *
               </label>
               <input
                 type="text"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px]"
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (e.target.value.trim()) setNameError('');
+                }}
+                placeholder="Vnesite ime lokala"
+                className={`h-[40px] px-3 w-full rounded border text-[14px] ${
+                  nameError || !name.trim() ? 'border-[#AD3030] bg-[#FDECEC]/30' : 'border-[#DEDFD8]'
+                }`}
               />
+              {(nameError || !name.trim()) && (
+                <span className="text-[11px] text-[#AD3030] mt-1 block">
+                  {nameError || 'Ime lokala je obvezno.'}
+                </span>
+              )}
             </div>
 
             <div>
@@ -775,6 +798,33 @@ export function SettingsView({
           </div>
         </div>
 
+        {/* Auth Gate for Tax, Fiscal, eInvoice & Operator PINs */}
+        {!authEmail ? (
+          <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-[#282824]">
+                <ShieldCheck className="w-5 h-5 text-[#3D580B]" />
+                <h2 className="text-[17px] font-bold">
+                  Davčne nastavitve, fiskalizacija, eRačuni in PIN operaterjev so zaklenjeni
+                </h2>
+              </div>
+              <p className="text-[13px] text-[#63635D]">
+                Zaradi varnosti so nastavitve DDV, FURS/CIS potrdil, eRačunov ter dodajanje in urejanje PIN kod operaterjev dostopni šele po prijavi z Google računom.
+              </p>
+            </div>
+            {onSignInCloud && (
+              <button
+                type="button"
+                disabled={authSigningIn}
+                onClick={onSignInCloud}
+                className="h-[42px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] disabled:opacity-60 disabled:cursor-wait shrink-0"
+              >
+                {authSigningIn ? 'Prijava…' : 'Prijava z Google računom'}
+              </button>
+            )}
+          </div>
+        ) : (
+        <>
         {/* 2. Tax & Service Charge */}
         <div className="bg-white rounded-lg border border-[#DEDFD8] p-6 flex flex-col gap-4">
           <div className="flex items-center gap-2 pb-2 border-b border-[#DEDFD8]">
@@ -1382,15 +1432,17 @@ export function SettingsView({
                 onChange={(e) => setReceiptTaxId(e.target.value)}
                 placeholder={preset.taxIdPlaceholder}
                 className={`h-[40px] px-3 w-full rounded border text-[14px] ${
-                  taxIdCheck.valid ? 'border-[#DEDFD8]' : 'border-[#AD3030]'
+                  receiptTaxId.trim().length > 0 && taxIdCheck.valid ? 'border-[#DEDFD8]' : 'border-[#AD3030]'
                 }`}
               />
               <span
                 className={`text-[11px] mt-0.5 block ${
-                  taxIdCheck.valid ? 'text-[#256044]' : 'text-[#AD3030]'
+                  receiptTaxId.trim().length > 0 && taxIdCheck.valid ? 'text-[#256044]' : 'text-[#AD3030]'
                 }`}
               >
-                {taxIdCheck.message}
+                {receiptTaxId.trim().length > 0
+                  ? taxIdCheck.message
+                  : 'Obvezno polje — prazna davčna številka ni veljavna.'}
               </span>
             </div>
 
@@ -1577,6 +1629,8 @@ export function SettingsView({
             ))}
           </div>
         </div>
+        </>
+        )}
 
         {/* Kitchen display & Register */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

@@ -174,7 +174,7 @@ export const STORAGE_KEYS = {
   CATALOG_VERSION: 'counter_pos_catalog_version_si_v1',
 } as const;
 
-const CURRENT_CATALOG_VERSION = '2026_12_full_917';
+const CURRENT_CATALOG_VERSION = '2026_12_full_917_v2';
 
 let quotaHandler: (() => void) | null = null;
 export function registerQuotaErrorHandler(fn: (() => void) | null) {
@@ -266,13 +266,33 @@ function mergeCatalogDefaultsIntoLocalStorage(): void {
   }
 
   const existingItems = normalizeMenuItems(readJson<MenuItem[]>(STORAGE_KEYS.MENU_ITEMS, []));
-  const existingItemIds = new Set(existingItems.map((m) => m.id));
-  const existingItemNames = new Set(existingItems.map((m) => m.name.trim().toLowerCase()));
+  const initialById = new Map(initialMenuItems.map((m) => [m.id, m]));
+  let itemsUpdated = false;
+  const syncedItems = existingItems.map((item) => {
+    const def = initialById.get(item.id);
+    if (!def) return item;
+    if (
+      item.category !== def.category ||
+      item.station !== def.station ||
+      item.taxCategory !== def.taxCategory
+    ) {
+      itemsUpdated = true;
+      return {
+        ...item,
+        category: def.category,
+        station: def.station,
+        taxCategory: def.taxCategory,
+      };
+    }
+    return item;
+  });
+  const existingItemIds = new Set(syncedItems.map((m) => m.id));
+  const existingItemNames = new Set(syncedItems.map((m) => m.name.trim().toLowerCase()));
   const missingItems = initialMenuItems.filter(
     (m) => !existingItemIds.has(m.id) && !existingItemNames.has(m.name.trim().toLowerCase())
   );
-  if (missingItems.length > 0) {
-    writeKey(STORAGE_KEYS.MENU_ITEMS, JSON.stringify([...existingItems, ...missingItems]));
+  if (itemsUpdated || missingItems.length > 0) {
+    writeKey(STORAGE_KEYS.MENU_ITEMS, JSON.stringify([...syncedItems, ...missingItems]));
   }
 
   const existingRules = readJson<DiscountRule[]>(STORAGE_KEYS.DISCOUNT_RULES, []);

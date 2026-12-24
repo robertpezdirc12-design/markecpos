@@ -40,15 +40,53 @@ export function SplitCheckModal({
   );
 
   const splitTotalCents = useMemo(() => {
-    let sum = 0;
+    let movedAfterLines = 0;
+    let totalAfterLines = 0;
     for (const line of activeLines) {
+      const netLine = Math.max(0, line.lineTotalCents - line.lineDiscountCents);
+      totalAfterLines += netLine;
       const moveQ = selectedQty[line.id] || 0;
       if (moveQ <= 0) continue;
-      const netLine = Math.max(0, line.lineTotalCents - line.lineDiscountCents);
-      sum += Math.round((netLine * moveQ) / line.quantity);
+      if (moveQ >= line.quantity) {
+        movedAfterLines += netLine;
+      } else {
+        const movedDisc = Math.round((line.lineDiscountCents * moveQ) / line.quantity);
+        movedAfterLines += Math.max(0, line.unitPriceCentsSnapshot * moveQ - movedDisc);
+      }
     }
-    return sum;
-  }, [activeLines, selectedQty]);
+    if (movedAfterLines <= 0) return 0;
+
+    let orderDiscountOnMoved = 0;
+    if (order.orderDiscounts && order.orderDiscounts.length > 0 && totalAfterLines > 0) {
+      const stayAfterLines = Math.max(0, totalAfterLines - movedAfterLines);
+      let remStay = stayAfterLines;
+      let stayDiscSum = 0;
+      const sortedDiscounts = [...order.orderDiscounts].sort((a, b) =>
+        a.appliedAt.localeCompare(b.appliedAt)
+      );
+      for (const od of sortedDiscounts) {
+        const amtStay =
+          od.kind === 'percent'
+            ? Math.round((remStay * od.value) / 100)
+            : Math.min(remStay, Math.round((od.value * stayAfterLines) / totalAfterLines));
+        remStay = Math.max(0, remStay - amtStay);
+        stayDiscSum += amtStay;
+      }
+      orderDiscountOnMoved = Math.max(0, order.orderDiscountCents - stayDiscSum);
+    }
+
+    const discountedMoved = Math.max(0, movedAfterLines - orderDiscountOnMoved);
+    const stayTotalBeforeSc = Math.max(
+      0,
+      totalAfterLines - movedAfterLines - Math.max(0, order.orderDiscountCents - orderDiscountOnMoved)
+    );
+    const totalBeforeSc = stayTotalBeforeSc + discountedMoved;
+    const scOnMoved =
+      order.serviceChargeCents > 0 && totalBeforeSc > 0
+        ? Math.round((order.serviceChargeCents * discountedMoved) / totalBeforeSc)
+        : 0;
+    return discountedMoved + scOnMoved;
+  }, [activeLines, order.orderDiscountCents, order.orderDiscounts, order.serviceChargeCents, selectedQty]);
 
   const remainingUnitsCount = totalUnitsInOrder - selectedUnitsCount;
   const canConfirm = selectedUnitsCount > 0 && remainingUnitsCount > 0;

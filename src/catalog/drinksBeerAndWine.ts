@@ -139,7 +139,7 @@ const BEER_AND_WINE_TUPLES: CatalogTuple[] = [
   ['bev-278', 'VIN-23', 'Cviček PTP 1,0 l', 'wine', 1900, 'standard', 'Liter dolenjskega Cvička v vrču', 'Alkohol, sulfiti', []],
   ['bev-279', 'VIN-24', 'Plavac Mali 0,1 l (HR)', 'wine', 420, 'standard', 'Močno dalmatinsko rdeče vino na kozarec', 'Alkohol, sulfiti', []],
   ['bev-280', 'VIN-25', 'Rosé (suhi ali polsuhi) 0,1 l', 'wine', 330, 'standard', 'Ohlajeno rožnato vino na kozarec', 'Alkohol, sulfiti', []],
-  ['bev-281', 'VIN-26', 'Teranov liker 0,03 l', 'wine', 350, 'standard', 'Sladki kraški liker iz terana in začimb', 'Alkohol, sulfiti', []],
+  ['bev-281', 'VIN-26', 'Teranov liker 0,03 l', 'alcohol', 350, 'standard', 'Sladki kraški liker iz terana in začimb', 'Alkohol, sulfiti', []],
 
   // ==================== VINSKE MEŠANICE (ŠPRICER, GEMIŠT, BEVANDA, BAMBUS) ====================
   ['bev-282', 'SPR-01', 'Špricer mali 0,2 l (1 dl vino + 1 dl Radenska)', 'wine', 290, 'standard', 'Klasični špricer iz hišnega belega vina', 'Alkohol, sulfiti', [], undefined, [['raw-wine-white', WINE_WHITE, 0.1, 'l']]],
