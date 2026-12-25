@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BellRing, Minus, Plus, Users, X } from 'lucide-react';
 import { RestaurantTable, WaitlistEntry } from '../../types';
 import { formatClock } from '../../lib/time';
+import { formatWaitLabel } from '../../lib/waitlist';
 
 interface WaitlistPanelProps {
   isToday: boolean;
@@ -229,10 +230,7 @@ export function WaitlistPanel({
             const ratio = entry.quotedMinutes > 0 ? waitedMin / entry.quotedMinutes : 1;
                         const overMin = waitedMin - entry.quotedMinutes;
                         const isOver = overMin > 0;
-                        const waitLabel =
-                          waitedMin > 60
-                            ? `Čaka ${waitedMin} min (od ${new Date(entry.addedAt).toLocaleString('sl-SI')}) — podatek star, preverite`
-                            : `Čaka ${waitedMin} min`;
+                        const waitLabel = formatWaitLabel(entry.addedAt, now);
                         const barColor = isOver
               ? 'bg-[#AD3030]'
               : ratio >= 0.8

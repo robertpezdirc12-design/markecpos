@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   ClipboardCheck,
@@ -135,6 +135,8 @@ export function InventoryView({
   const [ledgerReasonFilter, setLedgerReasonFilter] = useState<'all' | StockReason>('all');
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [logLimit, setLogLimit] = useState(60);
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 50;
 
   const todayKey = dateKey(new Date());
 
@@ -317,7 +319,23 @@ export function InventoryView({
     };
 
     return list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-  }, [scopedItems, filter, search]);
+      }, [scopedItems, filter, search]);
+
+      const stockTotalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+      const stockPagedItems = useMemo(
+        () => filteredItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+        [filteredItems, currentPage]
+      );
+      const stockStart = filteredItems.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+      const stockEnd = Math.min(currentPage * PAGE_SIZE, filteredItems.length);
+
+      useEffect(() => {
+        setCurrentPage(1);
+      }, [search, filter, scope]);
+
+      useEffect(() => {
+        if (currentPage > stockTotalPages) setCurrentPage(stockTotalPages);
+      }, [currentPage, stockTotalPages]);
 
   const itemsToFill = useMemo(
     () =>
@@ -709,13 +727,94 @@ export function InventoryView({
             </div>
           </div>
 
-          <div className="mt-3 bg-white border border-[#DEDFD8] rounded-[10px] overflow-x-auto shrink-0">
-            {filteredItems.length === 0 ? (
-              <p className="p-8 text-center text-[14px] text-[#63635D]">
-                Noben artikel v sklopu &ldquo;{currentScopeMeta.label}&rdquo; ne ustreza temu filtru.
-              </p>
-            ) : (
-              <table className="w-full text-left border-collapse min-w-[780px]">
+          <div className="mt-3 bg-white border border-[#DEDFD8] rounded-[10px] overflow-hidden shrink-0">
+                      {filteredItems.length === 0 ? (
+                        <p className="p-8 text-center text-[14px] text-[#63635D]">
+                          Noben artikel v sklopu &ldquo;{currentScopeMeta.label}&rdquo; ne ustreza temu filtru.
+                        </p>
+                      ) : (
+                        <>
+                          <div className="md:hidden p-2 space-y-2">
+                            {stockPagedItems.map((it) => {
+                              const st = stockStatus(it);
+                              const sMeta = stationMeta(it.station);
+                              const isDrink = isDrinkMenuItem(it, categories);
+                              const catName = categoryNameMap.get(it.category);
+                              const statusLabel = !it.trackStock
+                                ? 'Brez sledenja'
+                                : st === 'out'
+                                  ? 'Razprodano'
+                                  : !it.available
+                                    ? 'Ročno razprodano'
+                                    : st === 'low'
+                                      ? 'Nizka zaloga'
+                                      : st === 'below_par'
+                                        ? 'Pod ciljem'
+                                        : 'Na zalogi';
+                              return (
+                                <article key={it.id} className="rounded-lg border border-[#DEDFD8] bg-white p-3">
+                                  <div className="flex items-start gap-3">
+                                    <DishImage
+                                      item={it}
+                                      variant="thumb"
+                                      sizes="60px"
+                                      rounded="rounded-[4px]"
+                                      className="w-12 h-9 shrink-0"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="font-serif font-semibold text-[14px] leading-tight text-[#282824] truncate">
+                                        {it.name}
+                                      </div>
+                                      <div className="text-[11px] text-[#63635D] truncate">
+                                        {it.code} · {sMeta.label}
+                                        {catName ? ` · ${catName}` : ''}
+                                        {isDrink ? ' · Pijača' : ' · Hrana'}
+                                      </div>
+                                    </div>
+                                    <div className="shrink-0 text-right">
+                                      <div
+                                        className={`font-bold tabular-nums ${
+                                          st === 'out'
+                                            ? 'text-[#AD3030]'
+                                            : st === 'low'
+                                              ? 'text-[#825400]'
+                                              : 'text-[#282824]'
+                                        }`}
+                                      >
+                                        {it.trackStock ? formatStockQty(it.stockOnHand, it.stockUnit) : '—'}
+                                      </div>
+                                      <div className="text-[11px] text-[#63635D]">
+                                        cilj{' '}
+                                        {it.trackStock ? formatStockQty(it.parLevel, it.stockUnit) : '—'}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="mt-2 flex items-center justify-between gap-2">
+                                    <span
+                                      className={`px-2 py-0.5 rounded text-[11px] font-semibold ${
+                                        st === 'out'
+                                          ? 'bg-[#FDECEC] text-[#AD3030]'
+                                          : st === 'low'
+                                            ? 'bg-[#FFF2D1] text-[#825400]'
+                                            : 'bg-[#F7F6F3] text-[#282824]'
+                                      }`}
+                                    >
+                                      {statusLabel}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setDialogState({ open: true, mode: 'restock', item: it })}
+                                      className="h-9 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824]"
+                                    >
+                                      Dopolni
+                                    </button>
+                                  </div>
+                                </article>
+                              );
+                            })}
+                          </div>
+                          <div className="hidden md:block overflow-x-auto">
+                            <table className="w-full text-left border-collapse min-w-[780px]">
                 <thead className="bg-[#F7F6F3] border-b border-[#DEDFD8] text-[12px] font-semibold text-[#63635D]">
                   <tr>
                     <th className="sticky left-0 z-10 bg-[#F7F6F3] py-3 px-4">Artikel</th>
@@ -728,7 +827,7 @@ export function InventoryView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#DEDFD8] text-[14px]">
-                  {filteredItems.map((it) => {
+                  {stockPagedItems.map((it) => {
                     const st = stockStatus(it);
                     const sMeta = stationMeta(it.station);
                     const isDrink = isDrinkMenuItem(it, categories);
@@ -926,12 +1025,42 @@ export function InventoryView({
                   })}
                 </tbody>
               </table>
-            )}
-          </div>
-        </>
-      )}
+                                      </div>
+                                      {filteredItems.length > 0 && (
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 py-2 border-t border-[#DEDFD8] bg-white">
+                            <div className="text-[12px] text-[#63635D]">
+                              Prikazano {stockStart}–{stockEnd} od {filteredItems.length}
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={currentPage === 1}
+                                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                className="h-9 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824] disabled:opacity-40 disabled:cursor-not-allowed"
+                              >
+                                Prejšnja
+                              </button>
+                              <span className="min-w-[64px] text-center text-[12px] font-semibold tabular-nums text-[#282824]">
+                                {currentPage}/{stockTotalPages}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={currentPage >= stockTotalPages}
+                                onClick={() => setCurrentPage((p) => Math.min(stockTotalPages, p + 1))}
+                                className="h-9 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824] disabled:opacity-40 disabled:cursor-not-allowed"
+                              >
+                                Naslednja
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                                              </>
+                                            )}
+                                          </div>
+                                                </>
+                                              )}
 
-      {/* ================= TAB 2: DOBAVNICE & NABAVA ================= */}
+                                                {/* ================= TAB 2: DOBAVNICE & NABAVA ================= */}
       {activeTab === 'deliveries' && (
         <div className="mt-4 space-y-4">
           <div className="bg-white border border-[#DEDFD8] rounded-[10px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

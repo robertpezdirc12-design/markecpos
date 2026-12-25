@@ -434,7 +434,10 @@ export function Navigation({
                 {activeOperator.initials}
               </span>
               <span className="hidden sm:inline">{activeOperator.name}</span>
-              <ChevronDown className="w-4 h-4 text-[#63635D]" />
+                            <span className="hidden sm:inline text-[11px] font-medium text-[#63635D]">
+                              {ROLE_LABELS[activeOperator.role] || activeOperator.role}
+                            </span>
+                            <ChevronDown className="w-4 h-4 text-[#63635D]" />
             </button>
 
             {operatorDropdownOpen && (

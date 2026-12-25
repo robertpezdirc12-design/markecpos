@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   MenuItem,
   Category,
@@ -111,11 +111,22 @@ export function MenuView({
 
   // Selected category in sidebar (or 'all')
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [currentPage, setCurrentPage] = useState(1);
+    const PAGE_SIZE = 50;
 
   // Item Modal state
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
     const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isItemModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsItemModalOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isItemModalOpen]);
     const [pricePinRequest, setPricePinRequest] = useState<{
       actionSummary: string;
       onApprove: (managerName: string) => void;
@@ -209,6 +220,22 @@ export function MenuView({
       return matchesCat && matchesSearch;
     });
   }, [menuItems, selectedCategory, searchQuery]);
+
+  const menuTotalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const menuPagedItems = useMemo(
+      () => filteredItems.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE),
+      [filteredItems, currentPage]
+    );
+    const menuStart = filteredItems.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+    const menuEnd = Math.min(currentPage * PAGE_SIZE, filteredItems.length);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, selectedCategory]);
+
+  useEffect(() => {
+    if (currentPage > menuTotalPages) setCurrentPage(menuTotalPages);
+  }, [currentPage, menuTotalPages]);
 
   // Open Item Form
   const handleOpenItemForm = (item?: MenuItem) => {
@@ -912,11 +939,12 @@ export function MenuView({
             </div>
 
             {itemsViewMode === 'grid' ? (
-              <div
-                className="grid gap-3"
+                          <>
+                          <div
+                            className="grid gap-3"
                 style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))' }}
               >
-                {filteredItems.map((item) => (
+                {menuPagedItems.map((item) => (
                   <div
                     key={item.id}
                     className="bg-white border border-[#DEDFD8] rounded-[10px] overflow-hidden flex flex-col"
@@ -962,12 +990,96 @@ export function MenuView({
                     </div>
                   </div>
                 ))}
-              </div>
-            ) : (
+                              </div>
+                              {filteredItems.length > 0 && (
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 py-2 border-t border-[#DEDFD8] bg-white">
+                                  <div className="text-[12px] text-[#63635D]">
+                                    Prikazano {menuStart}–{menuEnd} od {filteredItems.length}
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={currentPage === 1}
+                                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                      className="h-9 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824] disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                      Prejšnja
+                                    </button>
+                                    <span className="min-w-[64px] text-center text-[12px] font-semibold tabular-nums text-[#282824]">
+                                      {currentPage}/{menuTotalPages}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={currentPage >= menuTotalPages}
+                                      onClick={() => setCurrentPage((p) => Math.min(menuTotalPages, p + 1))}
+                                      className="h-9 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824] disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                      Naslednja
+                                    </button>
+                                  </div>
+                                </div>
+                                                              )}
+                                              </>
+                                            ) : (
             /* Table */
-            <div className="bg-white rounded-lg border border-[#DEDFD8] overflow-hidden flex flex-col">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px] border-collapse">
+                        <div className="bg-white rounded-lg border border-[#DEDFD8] overflow-hidden flex flex-col">
+                          <div className="md:hidden p-2 space-y-2">
+                            {menuPagedItems.map((item) => {
+                              const catName =
+                                categories.find((c) => c.id === item.category)?.name || item.category;
+                              return (
+                                <article
+                                  key={item.id}
+                                  className={`rounded-lg border border-[#DEDFD8] bg-white p-3 flex items-center gap-3 ${
+                                    !item.available ? 'opacity-70' : ''
+                                  }`}
+                                >
+                                  <DishImage
+                                    item={item}
+                                    variant="thumb"
+                                    sizes="60px"
+                                    rounded="rounded-[4px]"
+                                    className="w-14 h-10 shrink-0"
+                                  />
+                                  <div className="min-w-0 flex-1">
+                                    <div className="font-serif font-semibold text-[14px] leading-tight text-[#282824] truncate">
+                                      {item.name}
+                                    </div>
+                                    <div className="text-[11px] text-[#63635D] truncate">
+                                      {item.code} · {catName}
+                                    </div>
+                                  </div>
+                                  <div className="shrink-0 text-right">
+                                    <div className="font-bold tabular-nums text-[#282824]">
+                                      {formatCents(item.priceCents)}
+                                    </div>
+                                    <div className="flex gap-1 justify-end mt-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleToggleAvailable(item)}
+                                        className={`h-8 px-2 rounded text-[11px] font-semibold border ${
+                                          item.available
+                                            ? 'bg-[#EAF5EE] text-[#256044] border-[#256044]/30'
+                                            : 'bg-[#FDECEC] text-[#AD3030] border-[#AD3030]/30'
+                                        }`}
+                                      >
+                                        {item.available ? 'Na voljo' : 'Razprodano'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenItemForm(item)}
+                                        className="h-8 px-2 rounded border border-[#DEDFD8] bg-white text-[11px] font-semibold text-[#282824]"
+                                      >
+                                        Uredi
+                                      </button>
+                                    </div>
+                                  </div>
+                                </article>
+                              );
+                            })}
+                          </div>
+                          <div className="hidden md:block overflow-x-auto">
+                            <table className="w-full text-left text-[13px] border-collapse">
                   <thead>
                     <tr className="border-b border-[#DEDFD8] bg-[#F7F6F3] text-[11px] font-semibold text-[#63635D] uppercase tracking-wider">
                       <th className="p-3">Ime in šifra</th>
@@ -988,7 +1100,7 @@ export function MenuView({
                         </td>
                       </tr>
                     ) : (
-                      filteredItems.map((item) => {
+                      menuPagedItems.map((item) => {
                         const catName =
                           categories.find((c) => c.id === item.category)?.name || item.category;
                         return (
@@ -1107,10 +1219,38 @@ export function MenuView({
                     )}
                   </tbody>
                 </table>
-              </div>
-            </div>
-            )}
-          </div>
+                              </div>
+                              {filteredItems.length > 0 && (
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 py-2 border-t border-[#DEDFD8] bg-white">
+                                  <div className="text-[12px] text-[#63635D]">
+                                    Prikazano {menuStart}–{menuEnd} od {filteredItems.length}
+                                  </div>
+                                  <div className="flex items-center gap-1">
+                                    <button
+                                      type="button"
+                                      disabled={currentPage === 1}
+                                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                                      className="h-9 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824] disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                      Prejšnja
+                                    </button>
+                                    <span className="min-w-[64px] text-center text-[12px] font-semibold tabular-nums text-[#282824]">
+                                      {currentPage}/{menuTotalPages}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      disabled={currentPage >= menuTotalPages}
+                                      onClick={() => setCurrentPage((p) => Math.min(menuTotalPages, p + 1))}
+                                      className="h-9 px-3 rounded-lg border border-[#DEDFD8] bg-white text-[12px] font-semibold text-[#282824] disabled:opacity-40 disabled:cursor-not-allowed"
+                                    >
+                                      Naslednja
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                            )}
+                          </div>
         </div>
       ) : (
         /* MODIFIER GROUPS TAB */
