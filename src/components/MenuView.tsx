@@ -6,10 +6,12 @@ import {
   RecipeIngredient,
   RestaurantSettings,
   Station,
-  DEFAULT_STATION_BY_CATEGORY,
-  StockChange,
-} from '../types';
-import { formatCents, foldSearchText } from '../storage';
+    DEFAULT_STATION_BY_CATEGORY,
+    StockChange,
+    Operator,
+  } from '../types';
+  import { formatCents, foldSearchText } from '../storage';
+  import { ManagerPinDialog } from './ManagerPinDialog';
 import {
   DISH_IMAGES_BASE_URL,
   PHOTO_LIBRARY,
@@ -62,13 +64,16 @@ import { GiftVouchersPanel } from './menu/GiftVouchersPanel';
 import { MenuPrintModal } from './menu/MenuPrintModal';
 import { PriceListsPanel } from './menu/PriceListsPanel';
 import { validateStockThresholds } from '../lib/stockThresholds';
+import { requiresManagerPriceApproval } from '../lib/priceEdit';
 
 interface MenuViewProps {
   menuItems: MenuItem[];
   categories: Category[];
   modifierGroups: ModifierGroup[];
   settings?: RestaurantSettings;
-  onSaveMenuItem: (item: MenuItem) => void;
+    activeOperator: Operator;
+    operators: Operator[];
+    onSaveMenuItem: (item: MenuItem) => void;
   onSaveCategory: (category: Category) => void;
   onSaveCategoriesBatch: (categories: Category[]) => void;
   onSaveModifierGroup: (group: ModifierGroup) => void;
@@ -86,6 +91,8 @@ export function MenuView({
   categories,
   modifierGroups,
   settings,
+  activeOperator,
+  operators,
   onSaveMenuItem,
   onSaveCategory,
   onSaveCategoriesBatch,
@@ -108,7 +115,11 @@ export function MenuView({
 
   // Item Modal state
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
-  const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+    const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+    const [pricePinRequest, setPricePinRequest] = useState<{
+      actionSummary: string;
+      onApprove: (managerName: string) => void;
+    } | null>(null);
 
   // Item Form fields
   const [formName, setFormName] = useState('');
@@ -277,23 +288,116 @@ export function MenuView({
   };
 
   // Save Item
-    const handleSaveItem = () => {
-    if (!formName.trim()) {
-      onShowToast('Ime jedi je obvezno', 'error');
-      return;
-    }
-    const parsedCents = Math.round(parseFloat(formPriceDollars || '0') * 100);
-    if (isNaN(parsedCents) || parsedCents < 0) {
-      onShowToast('Neveljavna cena', 'error');
-      return;
-    }
+    const commitItem = (priceCents: number, onHand: number, par: number, lowAt: number) => {
+        const prevOnHand = editingItem ? editingItem.stockOnHand : onHand;
+        const itemId = editingItem ? editingItem.id : `item-${Date.now()}`;
 
-    const round2 = (n: number) => Math.max(0, Math.round(n * 100) / 100);
-    const onHand = round2(Number(formStockOnHand) || 0);
-    const par = round2(Number(formParLevel) || 0);
-    const lowAt = round2(Number(formLowStockAt) || 0);
+        const cleanRecipe = formRecipeIngredients
+          .filter((r) => r.ingredientItemId && r.ingredientItemId !== itemId && r.quantityPerUnit > 0)
+          .map((r) => ({
+            ingredientItemId: r.ingredientItemId,
+            ingredientName: r.ingredientName,
+            quantityPerUnit: Math.round(r.quantityPerUnit * 1000) / 1000,
+            unit: r.unit || 'kos',
+          }));
 
-    const stockErrorMsg = formTrackStock
+        const itemToSave: MenuItem = {
+          id: itemId,
+          name: formName.trim(),
+          code: formCode.trim() || `JED-${Math.floor(Math.random() * 900 + 100)}`,
+          category: formCategory,
+          priceCents,
+          description: formDescription.trim(),
+          available: formTrackStock && onHand === 0 ? false : formAvailable,
+          station: formStation,
+          taxCategory: formTaxRate,
+          ingredientsAllergens: editingItem?.ingredientsAllergens || '',
+          modifierGroupIds: formModifierGroupIds,
+          archived: false,
+          image: formImage,
+          imageAlt: formImage ? formImageAlt : '',
+          trackStock: formTrackStock,
+          stockOnHand: formTrackStock ? (editingItem ? prevOnHand : onHand) : 0,
+          parLevel: formTrackStock ? par : 0,
+          lowStockAt: formTrackStock ? lowAt : 0,
+          autoEightySixed: formTrackStock && onHand === 0 ? true : editingItem?.autoEightySixed || false,
+          stockUnit: formStockUnit || 'kos',
+          recipeIngredients: cleanRecipe,
+        };
+
+        onSaveMenuItem(itemToSave);
+
+        // Save Advantik extended metadata locally (included in JSON backup)
+        const parsedMaxDisc =
+          formMaxDiscount.trim() === ''
+            ? null
+            : Math.max(0, Math.min(100, Number.parseFloat(formMaxDiscount.replace(',', '.')) || 0));
+        const parsedInputVat =
+          formInputVat === '0'
+            ? 0
+            : formInputVat === '5'
+            ? 5
+            : formInputVat === '9.5'
+            ? 9.5
+            : formInputVat === '22'
+            ? 22
+            : undefined;
+        const nextMeta = setArticleMeta(itemId, {
+          shortButtonLabel: formShortLabel.trim() || undefined,
+          buttonColor: formButtonColor || undefined,
+          maxDiscountPercent: parsedMaxDisc,
+          allowDecimalQty: formAllowDecimal || undefined,
+          freeHiddenOnReceipt: formFreeHidden || undefined,
+          priceAtSale: formPriceAtSale || undefined,
+          inputVatRate: parsedInputVat,
+          hideInRegisterSales: formHideInSales || undefined,
+        });
+        setArticleMetaMap(nextMeta);
+
+        // Track price change history automatically
+        if (editingItem && editingItem.priceCents !== priceCents) {
+          const nextHist = appendPriceHistory({
+            itemId,
+            itemName: itemToSave.name,
+            oldPriceCents: editingItem.priceCents,
+            newPriceCents: priceCents,
+            changedAt: new Date().toISOString(),
+            note: 'Urejeno v jedilniku',
+          });
+          setPriceHistory(nextHist);
+        }
+
+        if (editingItem && formTrackStock && onHand !== prevOnHand) {
+          onApplyStockChanges([
+            {
+              menuItemId: itemId,
+              setTo: onHand,
+              reason: 'count',
+              note: 'Urejeno v jedilniku',
+            },
+          ]);
+        }
+        setIsItemModalOpen(false);
+        onShowToast(`Shranjeno: ${itemToSave.name}`, 'success');
+      };
+
+      const handleSaveItem = () => {
+        if (!formName.trim()) {
+          onShowToast('Ime jedi je obvezno', 'error');
+          return;
+        }
+        const parsedCents = Math.round(parseFloat(formPriceDollars || '0') * 100);
+        if (isNaN(parsedCents) || parsedCents < 0) {
+          onShowToast('Neveljavna cena', 'error');
+          return;
+        }
+
+        const round2 = (n: number) => Math.max(0, Math.round(n * 100) / 100);
+        const onHand = round2(Number(formStockOnHand) || 0);
+        const par = round2(Number(formParLevel) || 0);
+        const lowAt = round2(Number(formLowStockAt) || 0);
+
+        const stockErrorMsg = formTrackStock
           ? validateStockThresholds(onHand, par, lowAt)
           : null;
         if (stockErrorMsg) {
@@ -302,97 +406,20 @@ export function MenuView({
         }
         setStockError('');
 
-    const prevOnHand = editingItem ? editingItem.stockOnHand : onHand;
-    const itemId = editingItem ? editingItem.id : `item-${Date.now()}`;
+        if (
+              requiresManagerPriceApproval(editingItem, parsedCents, activeOperator.role)
+            ) {
+          setPricePinRequest({
+            actionSummary: `Sprememba cene za ${editingItem?.name ?? 'nov artikel'} od ${
+              editingItem ? formatCents(editingItem.priceCents) : '0,00 €'
+            } na ${formatCents(parsedCents)}.`,
+            onApprove: () => commitItem(parsedCents, onHand, par, lowAt),
+          });
+          return;
+        }
 
-    const cleanRecipe = formRecipeIngredients
-      .filter((r) => r.ingredientItemId && r.ingredientItemId !== itemId && r.quantityPerUnit > 0)
-      .map((r) => ({
-        ingredientItemId: r.ingredientItemId,
-        ingredientName: r.ingredientName,
-        quantityPerUnit: Math.round(r.quantityPerUnit * 1000) / 1000,
-        unit: r.unit || 'kos',
-      }));
-
-    const itemToSave: MenuItem = {
-      id: itemId,
-      name: formName.trim(),
-      code: formCode.trim() || `JED-${Math.floor(Math.random() * 900 + 100)}`,
-      category: formCategory,
-      priceCents: parsedCents,
-      description: formDescription.trim(),
-      available: formTrackStock && onHand === 0 ? false : formAvailable,
-      station: formStation,
-      taxCategory: formTaxRate,
-      ingredientsAllergens: editingItem?.ingredientsAllergens || '',
-      modifierGroupIds: formModifierGroupIds,
-      archived: false,
-      image: formImage,
-      imageAlt: formImage ? formImageAlt : '',
-      trackStock: formTrackStock,
-      stockOnHand: formTrackStock ? (editingItem ? prevOnHand : onHand) : 0,
-      parLevel: formTrackStock ? par : 0,
-      lowStockAt: formTrackStock ? lowAt : 0,
-      autoEightySixed: formTrackStock && onHand === 0 ? true : editingItem?.autoEightySixed || false,
-      stockUnit: formStockUnit || 'kos',
-      recipeIngredients: cleanRecipe,
-    };
-
-    onSaveMenuItem(itemToSave);
-
-    // Save Advantik extended metadata locally (included in JSON backup)
-    const parsedMaxDisc =
-      formMaxDiscount.trim() === ''
-        ? null
-        : Math.max(0, Math.min(100, Number.parseFloat(formMaxDiscount.replace(',', '.')) || 0));
-    const parsedInputVat =
-      formInputVat === '0'
-        ? 0
-        : formInputVat === '5'
-        ? 5
-        : formInputVat === '9.5'
-        ? 9.5
-        : formInputVat === '22'
-        ? 22
-        : undefined;
-    const nextMeta = setArticleMeta(itemId, {
-      shortButtonLabel: formShortLabel.trim() || undefined,
-      buttonColor: formButtonColor || undefined,
-      maxDiscountPercent: parsedMaxDisc,
-      allowDecimalQty: formAllowDecimal || undefined,
-      freeHiddenOnReceipt: formFreeHidden || undefined,
-      priceAtSale: formPriceAtSale || undefined,
-      inputVatRate: parsedInputVat,
-      hideInRegisterSales: formHideInSales || undefined,
-    });
-    setArticleMetaMap(nextMeta);
-
-    // Track price change history automatically
-    if (editingItem && editingItem.priceCents !== parsedCents) {
-      const nextHist = appendPriceHistory({
-        itemId,
-        itemName: itemToSave.name,
-        oldPriceCents: editingItem.priceCents,
-        newPriceCents: parsedCents,
-        changedAt: new Date().toISOString(),
-        note: 'Urejeno v jedilniku',
-      });
-      setPriceHistory(nextHist);
-    }
-
-    if (editingItem && formTrackStock && onHand !== prevOnHand) {
-      onApplyStockChanges([
-        {
-          menuItemId: itemId,
-          setTo: onHand,
-          reason: 'count',
-          note: 'Urejeno v jedilniku',
-        },
-      ]);
-    }
-    setIsItemModalOpen(false);
-    onShowToast(`Shranjeno: ${itemToSave.name}`, 'success');
-  };
+        commitItem(parsedCents, onHand, par, lowAt);
+          };
 
   const handleCreateValueBasedFoodItem = () => {
     const exists = menuItems.find(
@@ -2162,15 +2189,27 @@ export function MenuView({
 
       {/* Printable Catalog Modal (Advantik 1.3.9) */}
       <MenuPrintModal
-        open={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
-        menuItems={menuItems}
-        categories={categories}
-        settings={settings || { name: 'Gostinski lokal', address: '' }}
-        articleMetaMap={articleMetaMap}
-        categoryMetaMap={categoryMetaMap}
-        onShowToast={onShowToast}
-      />
-    </div>
-  );
-}
+              open={isPrintModalOpen}
+              onClose={() => setIsPrintModalOpen(false)}
+              menuItems={menuItems}
+              categories={categories}
+              settings={settings || { name: 'Gostinski lokal', address: '' }}
+              articleMetaMap={articleMetaMap}
+              categoryMetaMap={categoryMetaMap}
+              onShowToast={onShowToast}
+            />
+
+            <ManagerPinDialog
+              open={Boolean(pricePinRequest)}
+              actionSummary={pricePinRequest?.actionSummary || ''}
+              operators={operators}
+              onApprove={(mgr) => {
+                const approve = pricePinRequest?.onApprove;
+                setPricePinRequest(null);
+                approve?.(mgr);
+              }}
+              onCancel={() => setPricePinRequest(null)}
+            />
+          </div>
+        );
+      }
