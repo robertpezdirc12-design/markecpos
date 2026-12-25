@@ -3,6 +3,7 @@ import { Category, MenuItem, RestaurantSettings } from '../../types';
 import { formatCents } from '../../lib/totals';
 import { downloadXlsx, type XlsxCell } from '../../lib/xlsx';
 import { ArticleMeta, CategoryMeta } from '../../lib/articleMetaStore';
+import { pluralArticles } from '../../lib/plural';
 
 interface MenuPrintModalProps {
   open: boolean;
@@ -136,7 +137,7 @@ export function MenuPrintModal({
                   {g.tempRemoved ? ' (začasno umaknjeno)' : ''}
                 </span>
                 <span className="text-[11px] font-normal text-[#63635D]">
-                  {g.items.length} artiklov
+                  {g.items.length} {pluralArticles(g.items.length)}
                 </span>
               </div>
               <table className="w-full text-left border-collapse text-[12px]">

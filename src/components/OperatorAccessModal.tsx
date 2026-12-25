@@ -139,7 +139,7 @@ export function OperatorAccessModal({
           <div className="mt-4 rounded-lg border border-[#D8E3C8] bg-[#F4F8EE] p-2.5">
             <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-[#3D580B]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Hitro prijava
+              Hitra prijava
             </div>
             <p className="mb-2 text-[13px] leading-snug text-[#3D580B]/85">
               Uporabniki v delovnem času se prijavijo s klikom. Še vedno je potreben PIN.

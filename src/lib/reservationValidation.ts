@@ -1,4 +1,5 @@
 import { dateKey, parseHHMM } from './time';
+import { pluralPeople } from './plural';
 
 export interface ReservationTableInput {
   id: string;
@@ -103,7 +104,7 @@ export function validateReservationDraft(input: ReservationDraftInput): {
   if (input.tableId && !table) {
     errors.table = 'Izberite veljavno mizo.';
   } else if (table && table.capacity < input.partySize) {
-      errors.table = `Miza ${table.number} ima samo ${table.capacity} mest za ${input.partySize} oseb.`;
+      errors.table = `Miza ${table.number} ima samo ${table.capacity} mest za ${input.partySize} ${pluralPeople(input.partySize)}.`;
     } else if (!input.tableId && requiresTableForParty(input.partySize)) {
       errors.table = `Pri ${input.partySize} oseh je potrebna miza. Izberite ustrezno mizo.`;
     }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Minus, Plus, X } from 'lucide-react';
 import { RestaurantTable } from '../../types';
 import { Modal } from '../Modal';
+import { pluralPeople } from '../../lib/plural';
 
 interface SeatPartyDialogProps {
   open: boolean;
@@ -54,7 +55,7 @@ export function SeatPartyDialog({
     <Modal open={open} onClose={onClose} titleId="seat-party-title" maxWidthClass="max-w-[540px]">
       <div className="p-4 border-b border-[#DEDFD8] flex items-center justify-between">
         <h2 id="seat-party-title" className="font-serif font-semibold text-[20px] text-[#282824]">
-          Namesti: {guestName || 'Brez rezervacije'} ({partySize} {partySize === 1 ? 'oseba' : partySize === 2 ? 'osebi' : partySize <= 4 ? 'osebe' : 'oseb'})
+          Namesti: {guestName || 'Brez rezervacije'} ({partySize} {pluralPeople(partySize)})
         </h2>
         <button
           type="button"
@@ -143,7 +144,7 @@ export function SeatPartyDialog({
                   </span>
                 </div>
                 <span className="text-[11px] text-[#63635D]">
-                  {t.capacity} oseb · {t.area}
+                  {t.capacity} {pluralPeople(t.capacity)} · {t.area}
                 </span>
               </button>
             );

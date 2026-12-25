@@ -19,6 +19,7 @@ import {
   normalizeDishImageUrl,
 } from '../demoData';
 import { STATIONS, stationLabel } from '../lib/stations';
+import { pluralArticles } from '../lib/plural';
 import { DishImage, StationChip } from './DishImage';
 import { Modal } from './Modal';
 import {
@@ -717,7 +718,7 @@ export function MenuView({
                   onShowToast('Vsi standardni artikli lokala so že v jedilniku.', 'info');
                 } else {
                   onShowToast(
-                    `Dodanih ${res.addedItems} artiklov lokala` +
+                    `Dodanih ${res.addedItems} ${pluralArticles(res.addedItems)} lokala` +
                       (res.addedCategories > 0 ? ` in ${res.addedCategories} kategorij` : '') +
                       ' brez prepisovanja obstoječih.',
                     'success'

@@ -4,6 +4,7 @@ import { MenuItem, StockChange } from '../../types';
 import { formatStockQty, roundStockQty } from '../../lib/stock';
 import { DishImage } from '../DishImage';
 import { Modal } from '../Modal';
+import { pluralArticles } from '../../lib/plural';
 
 export type StockDialogMode = 'restock' | 'count' | 'waste' | 'bulk_count';
 
@@ -87,7 +88,7 @@ export function StockDialog({
       onApply(
         changes,
         changes.length > 0
-          ? `Stanje posodobljeno za ${changes.length} ${changes.length === 1 ? 'artikel' : changes.length === 2 ? 'artikla' : 'artiklov'}.`
+          ? `Stanje posodobljeno za ${changes.length} ${pluralArticles(changes.length)}.`
           : 'Nobeno stanje ni bilo spremenjeno.'
       );
       return;

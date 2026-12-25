@@ -17,7 +17,7 @@ import {
 import { formatCents, formatTime, recalculateOrderTotals } from '../storage';
 import { dateKey, formatHHMM, parseHHMM } from '../lib/time';
 import { SeatPartyDialog } from './reservations/SeatPartyDialog';
-import { pluralGuests } from '../lib/plural';
+import { pluralGuests, pluralPeople, pluralTables } from '../lib/plural';
 
 interface TablesViewProps {
   tables: RestaurantTable[];
@@ -421,7 +421,7 @@ export function TablesView({
                 <div key={areaName} className="flex flex-col gap-3">
                   <div className="flex items-center gap-2 pb-1 border-b border-[#DEDFD8]">
                     <h2 className="text-[16px] font-bold text-[#282824]">
-                      {areaName} ({areaTables.length} miz)
+                      {areaName} ({areaTables.length} {pluralTables(areaTables.length)})
                     </h2>
                   </div>
 
@@ -453,7 +453,7 @@ export function TablesView({
                                 <div className="flex items-center gap-1.5 text-[12px] text-[#63635D] mt-0.5">
                                   <Users className="w-3.5 h-3.5" />
                                   <span>
-                                    {table.capacity} oseb ({table.shape === 'round' ? 'okrogla' : table.shape === 'booth' ? 'separe' : 'kvadratna'})
+                                    {table.capacity} {pluralPeople(table.capacity)} ({table.shape === 'round' ? 'okrogla' : table.shape === 'booth' ? 'separe' : 'kvadratna'})
                                   </span>
                                 </div>
                               </div>
@@ -640,7 +640,7 @@ export function TablesView({
                   <tr key={table.id} className="hover:bg-[#F7F6F3] h-[52px]">
                     <td className="p-3.5 font-bold text-[#282824]">Miza {table.number}</td>
                     <td className="p-3.5 text-[#63635D]">{table.area}</td>
-                    <td className="p-3.5 tabular-nums">{table.capacity} oseb</td>
+                    <td className="p-3.5 tabular-nums">{table.capacity} {pluralPeople(table.capacity)}</td>
                     <td className="p-3.5 text-[#63635D]">{table.shape === 'round' ? 'Okrogla' : table.shape === 'booth' ? 'Separe' : 'Kvadratna'}</td>
                     <td className="p-3.5">
                       {table.status === 'available' && (
@@ -755,7 +755,7 @@ export function TablesView({
                   .filter((t) => t.status === 'available' && t.number !== transferringTable.number)
                   .map((t) => (
                     <option key={t.id} value={t.number}>
-                      Miza {t.number} ({t.area}, {t.capacity} oseb)
+                      Miza {t.number} ({t.area}, {t.capacity} {pluralPeople(t.capacity)})
                     </option>
                   ))}
               </select>

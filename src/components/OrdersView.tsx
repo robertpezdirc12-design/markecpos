@@ -14,6 +14,7 @@ import { formatCents, formatDateTime, formatTime } from '../storage';
 import { orderMatchesSearch } from '../lib/search';
 import { matchesOperatorScope } from '../lib/operatorScope';
 import { parseEurToCents } from '../lib/totals';
+import { pluralGuests } from '../lib/plural';
 import { OrderTotals } from './OrderTotals';
 import { 
   Search, 
@@ -1523,7 +1524,7 @@ export function OrdersView({
                           </span>
                         ) : (
                           <span className="text-[#63635D]">
-                            {order.guestCount} {order.guestCount === 1 ? 'gost' : order.guestCount === 2 ? 'gosta' : order.guestCount <= 4 ? 'gosti' : 'gostov'}
+                            {order.guestCount} {pluralGuests(order.guestCount)}
                           </span>
                         )}
                       </td>

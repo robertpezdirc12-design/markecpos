@@ -27,7 +27,7 @@ export function getClockedInOperatorIds(attendance: AttendanceRecord[]): Set<str
   );
 }
 
-/** Hitro prijava naj bo na vrhu, nato ostali po imenu. */
+/** Hitra prijava naj bo na vrhu, nato ostali po imenu. */
 export function sortOperatorsForLogin(
   operators: Operator[],
   clockedInIds: Set<string>

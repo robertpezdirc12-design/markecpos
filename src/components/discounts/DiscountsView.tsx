@@ -16,6 +16,7 @@ import {
 } from '../../lib/discounts';
 import { dateKey, formatClock, formatHHMM, formatMonthDay, parseHHMM } from '../../lib/time';
 import { formatCents, formatDiscountCents } from '../../lib/totals';
+import { pluralArticles } from '../../lib/plural';
 import { DiscountRuleDialog } from './DiscountRuleDialog';
 
 interface DiscountsViewProps {
@@ -168,8 +169,8 @@ export function DiscountsView({
       rule.scope === 'category'
         ? catNames
         : rule.scope === 'item'
-        ? `${rule.itemIds.length} artiklov`
-        : 'Celoten račun';
+                ? `${rule.itemIds.length} ${pluralArticles(rule.itemIds.length)}`
+                : 'Celoten račun';
 
     return (
       <div
