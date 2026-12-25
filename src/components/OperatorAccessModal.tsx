@@ -118,7 +118,7 @@ export function OperatorAccessModal({
               >
                 {mode === 'lock' ? 'Prijava na blagajno' : 'Zamenjaj uporabnika'}
               </h2>
-              <p className="mt-1 text-[12px] text-[#63635D]">
+              <p className="mt-1 text-[13px] text-[#63635D]">
                 {mode === 'lock'
                   ? 'Izberi uporabnika in vnesi svojo 4-znamenkata PIN kodo.'
                   : 'Izberi uporabnika, katerega želiš prijaviti, in vnesi njegov PIN.'}
@@ -137,10 +137,13 @@ export function OperatorAccessModal({
 
         {(activeOperatorIds?.size ?? 0) > 0 && (
           <div className="mt-4 rounded-lg border border-[#D8E3C8] bg-[#F4F8EE] p-2.5">
-            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#3D580B]">
+            <div className="mb-1.5 flex flex-wrap items-center gap-1.5 text-[12px] font-semibold text-[#3D580B]">
               <ShieldCheck className="h-3.5 w-3.5" />
-              Hitro prijava — prijavljeni v delovnem času
+              Hitro prijava
             </div>
+            <p className="mb-2 text-[12px] leading-snug text-[#3D580B]/85">
+              Uporabniki v delovnem času se prijavijo s klikom. Še vedno je potreben PIN.
+            </p>
             <div className="flex flex-wrap gap-1.5">
               {sortedOperators
                 .filter((op) => activeOperatorIds?.has(op.id))
@@ -149,7 +152,7 @@ export function OperatorAccessModal({
                     key={op.id}
                     type="button"
                     onClick={() => selectOperator(op.id)}
-                    className={`rounded-md border px-2 py-1 text-[11px] font-semibold transition-colors ${
+                    className={`rounded-md border px-2 py-1 text-[12px] font-semibold transition-colors ${
                       selectedId === op.id
                         ? 'border-[#3D580B] bg-[#3D580B] text-white'
                         : 'border-[#C9D6B8] bg-white text-[#282824] hover:bg-[#EDF3E4]'
@@ -179,7 +182,7 @@ export function OperatorAccessModal({
               >
                 <span className="flex items-center gap-2.5">
                   <span
-                    className={`flex h-7 w-7 items-center justify-center rounded-full text-[11px] font-bold ${
+                    className={`flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-bold ${
                       isActive ? 'bg-[#3D580B] text-white' : 'bg-[#EDEAE2] text-[#282824]'
                     }`}
                   >
@@ -189,14 +192,14 @@ export function OperatorAccessModal({
                     <span className="block text-[13px] font-semibold text-[#282824]">
                       {op.name}
                     </span>
-                    <span className="block text-[11px] text-[#63635D]">
+                    <span className="block text-[12px] text-[#63635D]">
                       {ROLE_LABELS[op.role]}
                       {isActive ? ' · trenutno aktivno' : ''}
                     </span>
                   </span>
                 </span>
                 {activeOperatorIds?.has(op.id) && (
-                  <span className="shrink-0 rounded-md bg-[#E4ECD9] px-1.5 py-0.5 text-[10px] font-semibold text-[#256044]">
+                  <span className="shrink-0 rounded-md bg-[#E4ECD9] px-1.5 py-0.5 text-[11px] font-semibold text-[#256044]">
                     delovni čas
                   </span>
                 )}
@@ -208,7 +211,7 @@ export function OperatorAccessModal({
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-[12px] font-semibold text-[#282824]">PIN koda</span>
-            <span className="text-[11px] text-[#63635D]">
+            <span className="text-[12px] text-[#63635D]">
               {selected ? selected.name : 'izberi uporabnika'}
             </span>
           </div>
@@ -227,13 +230,13 @@ export function OperatorAccessModal({
                 }`}
               />
             ))}
-            <span className="ml-2 min-h-[16px] text-[12px] text-[#63635D]">
+            <span className="ml-2 min-h-[16px] text-[13px] text-[#63635D]">
               {pin.length}/4
             </span>
           </div>
 
           {error && (
-            <p role="alert" className="mb-2 text-center text-[12px] font-medium text-[#AD3030]">
+            <p role="alert" className="mb-2 text-center text-[13px] font-medium text-[#AD3030]">
               {error}
             </p>
           )}
@@ -246,7 +249,7 @@ export function OperatorAccessModal({
                     key={k}
                     type="button"
                     onClick={clear}
-                    className="flex h-12 items-center justify-center rounded-lg border border-[#DEDFD8] bg-[#F7F6F3] text-[12px] font-semibold text-[#282824] hover:bg-[#ECEAE4]"
+                    className="flex h-12 items-center justify-center rounded-lg border border-[#DEDFD8] bg-[#F7F6F3] text-[13px] font-semibold text-[#282824] hover:bg-[#ECEAE4]"
                   >
                     Počisti
                   </button>

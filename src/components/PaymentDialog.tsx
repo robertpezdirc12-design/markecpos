@@ -3,6 +3,7 @@ import { Order, Shift, Operator, RestaurantSettings, PaymentRecord, SettlementKi
 import { formatCents } from '../storage';
 import { parseEurToCents } from '../lib/totals';
 import { validateB2bBuyerName } from '../lib/b2b';
+import { cashShortfallMessage } from '../lib/paymentMessages';
 import { CreditCard, Banknote, Split, CheckCircle2, AlertTriangle, Printer, X, Building2, FileText, Lock } from 'lucide-react';
 import { getFiscalCountry, validateTaxId } from '../lib/fiscal';
 import { getOperatorPermissions, type PermissionKey } from '../lib/permissions';
@@ -275,9 +276,7 @@ export function PaymentDialog({
           return;
         }
         if (tenderedCents < currentRemainingCents) {
-          setErrorMessage(
-            `Prejeti znesek manjka ${formatCents(currentRemainingCents - tenderedCents)} (potrebujete najmanj ${formatCents(currentRemainingCents)}).`
-          );
+          setErrorMessage(cashShortfallMessage(tenderedCents, currentRemainingCents));
           return;
         }
 
@@ -1031,6 +1030,15 @@ export function PaymentDialog({
                           />
                         </div>
                       </div>
+
+                      {tenderedCents > 0 && tenderedCents < currentRemainingCents && (
+                        <p
+                          aria-live="polite"
+                          className="text-[13px] font-medium text-[#AD3030]"
+                        >
+                          {cashShortfallMessage(tenderedCents, currentRemainingCents)}
+                        </p>
+                      )}
 
                       <div className="flex flex-wrap gap-2">
                         {quickAmounts.map((q, idx) => (
