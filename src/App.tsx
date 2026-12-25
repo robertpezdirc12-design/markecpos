@@ -984,7 +984,7 @@ export function App() {
           return (
             <div className="min-h-screen bg-[#F7F6F3] text-[#282824] flex items-center justify-center p-6">
               <div className="w-full max-w-md rounded-xl border border-[#DEDFD8] bg-white p-6 text-center">
-                <h1 className="font-serif text-[22px] font-semibold">Ta zavisnost je zaklenjena</h1>
+                <h1 className="font-serif text-[22px] font-semibold">Ta stran je zaklenjena</h1>
                 <p className="mt-2 text-[13px] text-[#63635D]">
                   {activeOperator.name} ({activeOperator.role === 'manager' ? 'Vodja' : activeOperator.role === 'server' ? 'Natakar' : 'Blagajnik'}) nima pravice za {NAV_TITLES[route.nav].toLowerCase()}.
                 </p>
