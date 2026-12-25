@@ -80,10 +80,10 @@ function parseHashRoute(): Route {
       kind: 'app',
       nav: seg,
       zReportToday: seg === 'reports' && params.get('z') === 'today',
-    };
-  }
-  return { kind: 'landing' };
-}
+          };
+        }
+        return { kind: 'notFound' };
+      }
 
 export function App() {
   const {
@@ -263,10 +263,12 @@ export function App() {
 
   useEffect(() => {
     if (route.kind === 'landing') {
-      document.title = 'markecpos · Gostinska POS blagajna';
-    } else {
-      document.title = `${NAV_TITLES[route.nav]} · markecpos`;
-    }
+          document.title = 'markecpos · Gostinska POS blagajna';
+        } else if (route.kind === 'notFound') {
+          document.title = '404 · markecpos';
+        } else {
+          document.title = `${NAV_TITLES[route.nav]} · markecpos`;
+        }
     window.scrollTo(0, 0);
     const timer = window.setTimeout(() => {
       document.getElementById('view-title')?.focus({ preventScroll: true });
@@ -928,6 +930,34 @@ export function App() {
             onNavigate={navigateTo}
           />
         </Suspense>
+      );
+    }
+
+    if (route.kind === 'notFound') {
+      return (
+        <div className="min-h-screen bg-[#F7F6F3] text-[#282824] flex items-center justify-center p-6">
+          <div className="w-full max-w-md rounded-xl border border-[#DEDFD8] bg-white p-6 text-center">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#3D580B]">404</div>
+            <h1 className="font-serif text-[22px] font-semibold mt-2">Stran ne obstaja</h1>
+            <p className="mt-2 text-[13px] text-[#63635D]">
+              Preveri naslov ali se vrni na blagajno. Nepravilen zapis v naslovu ni dostopen.
+            </p>
+            <div className="mt-4 flex flex-col sm:flex-row gap-2 justify-center">
+              <a
+                href="#/register"
+                className="h-11 px-4 rounded-lg bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] inline-flex items-center justify-center"
+              >
+                Na blagajno
+              </a>
+              <a
+                href="#/"
+                className="h-11 px-4 rounded-lg border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#F7F6F3] inline-flex items-center justify-center"
+              >
+                Nazaj domov
+              </a>
+            </div>
+          </div>
+        </div>
       );
     }
 
