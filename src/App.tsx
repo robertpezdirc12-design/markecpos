@@ -988,13 +988,27 @@ export function App() {
                 <p className="mt-2 text-[13px] text-[#63635D]">
                   {activeOperator.name} ({activeOperator.role === 'manager' ? 'Vodja' : activeOperator.role === 'server' ? 'Natakar' : 'Blagajnik'}) nima pravice za {NAV_TITLES[route.nav].toLowerCase()}.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => setPinDialogNav(route.nav)}
-                  className="mt-4 h-[42px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609]"
-                >
-                  Odobri dostop (PIN vodje)
-                </button>
+                <div className="mt-4 flex flex-col sm:flex-row items-center justify-center gap-2">
+                  <a
+                    href="#/register"
+                    className="h-[42px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] inline-flex items-center justify-center"
+                  >
+                    Meni
+                  </a>
+                  <a
+                    href="#/"
+                    className="h-[42px] px-5 rounded-md border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] inline-flex items-center justify-center"
+                  >
+                    Nazaj
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPinDialogNav(route.nav)}
+                    className="h-[42px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609]"
+                  >
+                    Odobri dostop (PIN vodje)
+                  </button>
+                </div>
               </div>
               <ManagerPinDialog
                 open={pinDialogNav === route.nav}
