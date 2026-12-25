@@ -56,14 +56,10 @@ export function ModifierDialog({
     } else {
       setQuantity(1);
       setLineNote('');
-      // Pre-select first option for required single-choice groups if desired
+      // Required groups must start empty; the waiter chooses the option explicitly.
       const map = new Map<string, Set<string>>();
       for (const grp of itemGroups) {
-        if (grp.minRequired > 0 && grp.selectionType === 'single' && grp.options.length > 0) {
-          map.set(grp.id, new Set([grp.options[0].id]));
-        } else {
-          map.set(grp.id, new Set());
-        }
+        map.set(grp.id, new Set<string>());
       }
       setSelectedOptions(map);
     }
