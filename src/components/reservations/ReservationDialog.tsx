@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Minus, Plus, Search, X } from 'lucide-react';
 import { Customer, Reservation, RestaurantTable } from '../../types';
 import { addDaysKey, dateKey, formatHHMM, parseHHMM } from '../../lib/time';
+import { validateReservationDraft } from '../../lib/reservationValidation';
 import { Modal } from '../Modal';
 
 interface ReservationDialogProps {
@@ -37,7 +38,7 @@ export function ReservationDialog({
   onClose,
 }: ReservationDialogProps) {
   const today = dateKey(new Date());
-  const minDate = addDaysKey(today, -7);
+  const minDate = today;
   const maxDate = addDaysKey(today, 30);
 
   const [guestName, setGuestName] = useState('');
@@ -51,7 +52,8 @@ export function ReservationDialog({
   const [tableId, setTableId] = useState<string>(initialTableId || '');
   const [notes, setNotes] = useState('');
   const [nameError, setNameError] = useState('');
-  const [tableError, setTableError] = useState('');
+    const [tableError, setTableError] = useState('');
+    const [formError, setFormError] = useState('');
 
   useEffect(() => {
     if (!open) return;
@@ -81,9 +83,10 @@ export function ReservationDialog({
       setNotes('');
     }
     setCustomerSearch('');
-    setNameError('');
-    setTableError('');
-  }, [open, editing, initialDate, initialTime, initialTableId, customers]);
+        setNameError('');
+        setTableError('');
+        setFormError('');
+      }, [open, editing, initialDate, initialTime, initialTableId, customers]);
 
   const matchingCustomers = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
@@ -98,37 +101,59 @@ export function ReservationDialog({
   }, [customerSearch, customers]);
 
   const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setNameError('');
-    setTableError('');
+      e.preventDefault();
+      setNameError('');
+      setTableError('');
+      setFormError('');
 
-    if (!guestName.trim()) {
-      setNameError('Vnesite ime gosta.');
-      document.getElementById('res-guest-name')?.focus();
-      return;
-    }
-
-    if (tableId) {
-      const startMin = parseHHMM(time);
-      const endMin = startMin + durationMin;
-      const overlap = reservations.find((r) => {
-        if (editing && r.id === editing.id) return false;
-        if (r.date !== date || r.tableId !== tableId) return false;
-        if (r.status === 'cancelled' || r.status === 'no_show') return false;
-        const rStart = parseHHMM(r.time);
-        const rEnd = rStart + r.durationMin;
-        return startMin < rEnd && endMin > rStart;
+      const result = validateReservationDraft({
+        guestName,
+        phone,
+        partySize,
+        date,
+        time,
+        durationMin,
+        tableId,
+        tables: tables.map((t) => ({ id: t.id, capacity: t.capacity })),
+        existingReservations: reservations,
+        editingId: editing?.id ?? null,
       });
-      if (overlap) {
-        const tbl = tables.find((t) => t.id === tableId);
-        const endHHMM = `${String(Math.floor((parseHHMM(overlap.time) + overlap.durationMin) / 60)).padStart(2, '0')}:${String((parseHHMM(overlap.time) + overlap.durationMin) % 60).padStart(2, '0')}`;
-        setTableError(
-          `Miza ${tbl?.number ?? ''} je že rezervirana za ${overlap.guestName} od ${formatHHMM(overlap.time)} do ${formatHHMM(endHHMM)}. Izberite drugo mizo ali uro.`
-        );
-        document.getElementById('res-table-select')?.focus();
+
+      if (!result.ok) {
+        const { errors } = result;
+        setNameError(errors.name ?? '');
+        setTableError(errors.table ?? '');
+        setFormError(errors.phone ?? errors.date ?? errors.time ?? errors.party ?? result.message ?? '');
+        if (errors.name) document.getElementById('res-guest-name')?.focus();
+        else if (errors.phone) document.getElementById('res-phone')?.focus();
+        else if (errors.date) document.getElementById('res-date')?.focus();
+        else if (errors.time) document.getElementById('res-time')?.focus();
+        else if (errors.party) document.getElementById('res-guest-name')?.focus();
+        else document.getElementById('res-table-select')?.focus();
         return;
       }
-    }
+
+      if (tableId) {
+        const startMin = parseHHMM(time);
+        const endMin = startMin + durationMin;
+        const overlap = reservations.find((r) => {
+          if (editing && r.id === editing.id) return false;
+          if (r.date !== date || r.tableId !== tableId) return false;
+          if (r.status === 'cancelled' || r.status === 'no_show') return false;
+          const rStart = parseHHMM(r.time);
+          const rEnd = rStart + r.durationMin;
+          return startMin < rEnd && endMin > rStart;
+        });
+        if (overlap) {
+          const tbl = tables.find((t) => t.id === tableId);
+          const endHHMM = `${String(Math.floor((parseHHMM(overlap.time) + overlap.durationMin) / 60)).padStart(2, '0')}:${String((parseHHMM(overlap.time) + overlap.durationMin) % 60).padStart(2, '0')}`;
+          setTableError(
+            `Miza ${tbl?.number ?? ''} je že rezervirana za ${overlap.guestName} od ${formatHHMM(overlap.time)} do ${formatHHMM(endHHMM)}. Izberite drugo mizo ali uro.`
+          );
+          document.getElementById('res-table-select')?.focus();
+          return;
+        }
+      }
 
     const res: Reservation = editing
       ? {
@@ -410,6 +435,15 @@ export function ReservationDialog({
           />
         </div>
 
+        {formError && (
+          <div
+            id="res-form-error"
+            role="alert"
+            className="rounded-md border border-[#AD3030]/30 bg-[#FBEAE7] px-3 py-2 text-[13px] font-medium text-[#AD3030]"
+          >
+            {formError}
+          </div>
+        )}
         <div className="pt-2 flex items-center justify-end gap-2">
           <button
             type="button"

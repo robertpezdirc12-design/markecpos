@@ -9,6 +9,7 @@ import {
 } from '../types';
 
 export function formatCents(cents: number): string {
+  if (!Number.isFinite(cents) || cents === 0) return '0,00 €';
   const isNegative = cents < 0;
   const absEur = Math.abs(Math.round(cents)) / 100;
   const formatted = `${absEur.toLocaleString('sl-SI', {
@@ -16,6 +17,11 @@ export function formatCents(cents: number): string {
     maximumFractionDigits: 2,
   })} €`;
   return isNegative ? `-${formatted}` : formatted;
+}
+
+export function formatDiscountCents(cents: number): string {
+  if (!Number.isFinite(cents) || cents <= 0) return formatCents(0);
+  return `-${formatCents(cents)}`;
 }
 
 export function formatDollarsWhole(cents: number): string {
@@ -226,9 +232,18 @@ export function formatFiscalReceiptNumber(
 export function parseEurToCents(raw: string): number {
   const cleaned = raw.trim().replace(/€/g, '').replace(/\s+/g, '');
   if (!cleaned) return NaN;
-  const normalized = cleaned.includes(',') && cleaned.includes('.')
-    ? cleaned.replace(/\./g, '').replace(',', '.')
-    : cleaned.replace(',', '.');
+  let normalized: string;
+  if (cleaned.includes(',') && cleaned.includes('.')) {
+    // 1.234,56 -> 1234.56
+    normalized = cleaned.replace(/\./g, '').replace(',', '.');
+  } else if (cleaned.includes(',')) {
+    normalized = cleaned.replace(',', '.');
+  } else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    // 999.999 -> 999999 (decimalno vejica ni prisotna)
+    normalized = cleaned.replace(/\./g, '');
+  } else {
+    normalized = cleaned;
+  }
   const num = Number(normalized);
   if (!Number.isFinite(num)) return NaN;
   return Math.round(num * 100);

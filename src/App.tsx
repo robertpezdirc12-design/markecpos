@@ -1070,10 +1070,13 @@ export function App() {
 
           {route.nav === 'menu' && (
             <MenuView
-              menuItems={menuItems}
-              categories={categories}
-              modifierGroups={modifierGroups}
-              onSaveMenuItem={(item) => saveMenuItem(item)}
+                          menuItems={menuItems}
+                          categories={categories}
+                          modifierGroups={modifierGroups}
+                          settings={settings}
+                          activeOperator={activeOperator}
+                          operators={operators}
+                          onSaveMenuItem={(item) => saveMenuItem(item)}
               onSaveCategory={(cat) => saveCategory(cat)}
               onSaveCategoriesBatch={(batch) => saveCategoriesBatch(batch)}
               onSaveModifierGroup={(group) => saveModifierGroup(group)}

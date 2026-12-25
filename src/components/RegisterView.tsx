@@ -18,6 +18,7 @@ import {
     OperatorPermissions,
   } from '../types';
 import { formatCents, recalculateOrderTotals, foldSearchText } from '../storage';
+import { formatDiscountCents } from '../lib/totals';
 import { useNow } from '../hooks/useNow';
 import {
   activeScheduledRules,
@@ -107,6 +108,8 @@ interface RegisterViewProps {
   onOpenReceipt: (order: Order) => void;
   onShowToast: (msg: string, type?: 'success' | 'warning' | 'error' | 'info') => void;
 }
+
+import { validateOpenPrice } from '../lib/openPrice';
 
 export function RegisterView({
   currentOrder,
@@ -1556,7 +1559,7 @@ export function RegisterView({
                                   : 'text-[#3D580B]'
                               }`}
                             >
-                              −{formatCents(line.lineDiscountCents)}
+                              {formatDiscountCents(line.lineDiscountCents)}
                             </span>
                             <button
                               type="button"
@@ -2331,11 +2334,12 @@ export function RegisterView({
           onSubmit={(e) => {
             e.preventDefault();
             if (!openPriceItem) return;
-            const cents = parseEurToCents(openPriceInput);
-            if (cents <= 0) {
-              onShowToast('Vnesite ceno večjo od 0 €.', 'error');
-              return;
-            }
+            const priceCheck = validateOpenPrice(openPriceInput);
+                        if (!priceCheck.ok) {
+                          onShowToast(priceCheck.error ?? 'Neveljavna cena.', 'error');
+                          return;
+                        }
+                        const cents = priceCheck.cents;
             const nextLines = [
               ...currentOrder.lines,
               buildNewLine(openPriceItem, 1, [], cents, ''),

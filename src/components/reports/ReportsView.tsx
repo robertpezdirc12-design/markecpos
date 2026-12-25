@@ -26,6 +26,7 @@ import {
 } from '../../lib/reports';
 import { addDaysKey, dateKey, formatDateShort, formatHourLabel, formatMonthDay } from '../../lib/time';
 import { formatCents } from '../../lib/totals';
+import { customRangeError } from '../../lib/reportRange';
 import { BarChart } from './BarChart';
 import { ChartCard } from './ChartCard';
 import { HBarChart } from './HBarChart';
@@ -87,7 +88,7 @@ export function ReportsView({
     todayClosedCount >= 5 ? 'today' : 'yesterday'
   );
   const [customFrom, setCustomFrom] = useState(addDaysKey(today, -7));
-  const [customTo, setCustomTo] = useState(yesterday);
+    const [customTo, setCustomTo] = useState(today);
   const [topMetric, setTopMetric] = useState<'qty' | 'rev'>('qty');
   const [zOpen, setZOpen] = useState(initialZOpen);
 
@@ -141,17 +142,18 @@ export function ReportsView({
           dateError: '',
         };
       }
-      if (customFrom > customTo) {
-        return {
-          fromKey: customFrom,
-          toKey: customFrom,
-          prevFromKey: customFrom,
-          prevToKey: customFrom,
-          prevLabel: '',
-          dateError: 'Začetni datum mora biti pred končnim datumom ali enak.',
-        };
-      }
-      return {
+      const customError = customRangeError(customFrom, customTo, today);
+            if (customError) {
+              return {
+                fromKey: customFrom,
+                toKey: customFrom,
+                prevFromKey: customFrom,
+                prevToKey: customFrom,
+                prevLabel: '',
+                dateError: customError,
+              };
+            }
+            return {
         fromKey: customFrom,
         toKey: customTo,
         prevFromKey: addDaysKey(customFrom, -7),

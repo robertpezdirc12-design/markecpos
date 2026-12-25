@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { recalculateOrderTotals } from '../src/lib/totals';
+import {
+  recalculateOrderTotals,
+  formatCents,
+  formatDiscountCents,
+} from '../src/lib/totals';
 import { makeLine, makeOrder, makeSettings, makeMenuItem } from './fixtures';
 
 const menuMap = new Map([['item-1', makeMenuItem()]]);
@@ -107,6 +111,13 @@ describe('recalculateOrderTotals – račun', () => {
     const result = recalculateOrderTotals(order, makeSettings(), menuMap);
 
     expect(result.amountPaidCents).toBe(6039);
-    expect(result.paymentStatus).toBe('paid');
-  });
-});
+        expect(result.paymentStatus).toBe('paid');
+      });
+    });
+
+    describe('formatCents – ni minusa pri ničli', () => {
+      it('prikazuje 0,00 € brez predznaku', () => {
+        expect(formatCents(0)).toBe('0,00 €');
+        expect(formatDiscountCents(0)).toBe('0,00 €');
+      });
+    });

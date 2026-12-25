@@ -98,6 +98,8 @@ export function SettingsView({
   onResetDemoData,
   onShowToast,
 }: SettingsViewProps) {
+  const storageOverQuota = storageBytesUsed > 5000 * 1024;
+
   // Local form state for settings
   const [name, setName] = useState(settings.restaurantName || settings.name || 'Bistro Lipa');
   const [nameError, setNameError] = useState('');
@@ -1877,10 +1879,15 @@ export function SettingsView({
               <Database className="w-5 h-5 text-[#3D580B]" />
               <h2 className="text-[17px] font-bold text-[#282824]">Podatki</h2>
             </div>
-            <span className="text-[12px] text-[#63635D] tabular-nums">
-              Porabljen prostor: {Math.round(storageBytesUsed / 1024).toLocaleString('sl-SI')} KB od približno 5.000 KB
-            </span>
-          </div>
+            <span className={`text-[12px] tabular-nums ${storageOverQuota ? 'font-semibold text-[#AD3030]' : 'text-[#63635D]'}`}>
+                          Porabljen prostor: {Math.round(storageBytesUsed / 1024).toLocaleString('sl-SI')} KB od približno 5.000 KB
+                        </span>
+                      </div>
+                      {storageOverQuota && (
+                        <p className="text-[12px] font-semibold text-[#AD3030]">
+                          Prostor preseče kvoto 5.000 KB. Preveri, ali so podatki kopirani drugje, ali obriši nepotrebne vzorčne zapisove.
+                        </p>
+                      )}
 
           <p className="text-[13px] text-[#63635D]">
             Vsi podatki blagajne se shranjujejo lokalno v tem brskalniku. Brisanje podatkov spletnega mesta ali uporaba drugega brskalnika začne znova.
@@ -2022,7 +2029,7 @@ export function SettingsView({
                 Ponastavi na začetne demo podatke
               </span>
               <span className="text-[12px] text-[#63635D]">
-                Obnovi začetnih 30 jedi, 12 miz, stranke in vzorčno zgodovino.
+                Obnovi začetnih 917 jedi, 14 miz, stranke in vzorčno zgodovino.
               </span>
             </div>
 

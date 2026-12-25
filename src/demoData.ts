@@ -266,7 +266,7 @@ interface StockSeedSpec {
 }
 
 const ITEM_SPECS: Record<string, StockSeedSpec> = {
-  'item-1': { station: 'oven', trackStock: true, onHand: 16, par: 24, lowAt: 6 },
+  'item-1': { station: 'pastry', trackStock: true, onHand: 16, par: 24, lowAt: 6 },
   'item-2': { station: 'cold', trackStock: true, onHand: 9, par: 16, lowAt: 4 },
   'item-3': { station: 'fry', trackStock: false, onHand: 0, par: 0, lowAt: 0 },
   'item-4': { station: 'grill', trackStock: true, onHand: 18, par: 24, lowAt: 5 },

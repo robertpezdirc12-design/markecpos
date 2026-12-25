@@ -52,9 +52,9 @@ export function buildTickets(
   const kdsStatuses = new Set(['sent', 'preparing', 'ready', 'served']);
 
   for (const order of orders) {
-    if (!kdsStatuses.has(order.serviceStatus)) continue;
+      if (!kdsStatuses.has(order.serviceStatus)) continue;
 
-    const groups = new Map<string, OrderLine[]>();
+      const groups = new Map<string, OrderLine[]>();
     for (const line of order.lines) {
       if (!line.sent || !line.sentAt) continue;
       const station = line.station || menuMap?.get(line.menuItemId)?.station || 'grill';

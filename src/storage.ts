@@ -1093,9 +1093,19 @@ export function useStorage() {
   const [waitlist, setWaitlistState] = useState<WaitlistEntry[]>(() =>
     initialSeed ? initialSeed.waitlist : readJson(STORAGE_KEYS.WAITLIST, [])
   );
-  const [discountRules, setDiscountRulesState] = useState<DiscountRule[]>(() =>
-    initialSeed ? initialSeed.discountRules : readJson(STORAGE_KEYS.DISCOUNT_RULES, [])
-  );
+  const [discountRules, setDiscountRulesState] = useState<DiscountRule[]>(() => {
+      if (initialSeed) return initialSeed.discountRules;
+      const stored = readJson<DiscountRule[]>(STORAGE_KEYS.DISCOUNT_RULES, []);
+      const lockedIds = new Set(['staff-50', 'industry-15']);
+      const normalized = stored.map((rule) =>
+        lockedIds.has(rule.id) && !rule.requiresManager ? { ...rule, requiresManager: true } : rule
+      );
+      if (normalized.length !== stored.length || normalized.some((r, i) => r !== stored[i])) {
+        writeKey(STORAGE_KEYS.DISCOUNT_RULES, JSON.stringify(normalized));
+        return normalized;
+      }
+      return stored;
+    });
   const [stockLog, setStockLogState] = useState<StockLogEntry[]>(() =>
     initialSeed ? initialSeed.stockLog : readJson(STORAGE_KEYS.STOCK_LOG, [])
   );
