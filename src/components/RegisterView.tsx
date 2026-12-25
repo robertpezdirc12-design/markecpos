@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   MenuItem,
   Category,
@@ -28,6 +28,7 @@ import {
   scheduledRuleForItem,
   scheduledRuleLabel,
 } from '../lib/discounts';
+import { removeStaleHappyHour } from '../lib/happyHourCleanup';
 import { getOperatorPermissions } from '../lib/permissions';
 import { availableToAdd, canSend, stockStatus } from '../lib/stock';
 import { formatHHMM } from '../lib/time';
@@ -249,14 +250,39 @@ export function RegisterView({
   );
 
   const recalcAndUpdate = (draft: Order): Order => {
-    const recalculated = recalculateOrderTotals(
-      draft,
-      settings,
-      menuItemsMap,
-      discountRulesMap
-    );
-    return onUpdateOrder(recalculated);
-  };
+      const recalculated = recalculateOrderTotals(
+        draft,
+        settings,
+        menuItemsMap,
+        discountRulesMap
+      );
+      return onUpdateOrder(recalculated);
+    };
+
+    const happyHourCleanupRef = useRef<string>('');
+      useEffect(() => {
+        const { lines: nextLines, removed } = removeStaleHappyHour(
+          currentOrder.lines,
+          discountRules,
+          now
+        );
+        if (removed === 0) return;
+        const key = currentOrder.lines
+          .filter((line) => line.lineDiscountType === 'happy_hour')
+          .map((line) => line.id)
+          .join('|');
+        if (happyHourCleanupRef.current === key) return;
+        happyHourCleanupRef.current = key;
+        onUpdateOrder(
+          recalculateOrderTotals(
+            { ...currentOrder, lines: nextLines },
+            settings,
+            menuItemsMap,
+            discountRulesMap
+          )
+        );
+        onShowToast(`Zastarel popust vesele ure je odstranjen (${removed} artiklov).`, 'info');
+      }, [currentOrder, discountRules, now, menuItemsMap, discountRulesMap, onUpdateOrder, onShowToast]);
 
   const buildNewLine = (
     item: MenuItem,
