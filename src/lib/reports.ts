@@ -20,6 +20,7 @@ export interface TopSellerRow {
   name: string;
   quantity: number;
   netCents: number;
+  unitPriceCents?: number;
 }
 
 export interface CategoryMixRow {
@@ -309,15 +310,18 @@ export function computePeriodReport(
       const articleMetaMap = loadArticleMetaMap();
       if (!articleMetaMap[l.menuItemId]?.hideInRegisterSales) {
         const existingItem = itemStatsMap.get(l.menuItemId);
+        const unitPriceCents = menuMap.get(l.menuItemId)?.priceCents ?? 0;
         if (existingItem) {
           existingItem.quantity += l.quantity;
           existingItem.netCents += lineNet;
+          existingItem.unitPriceCents = unitPriceCents;
         } else {
           itemStatsMap.set(l.menuItemId, {
             menuItemId: l.menuItemId,
             name: l.nameSnapshot,
             quantity: l.quantity,
             netCents: lineNet,
+            unitPriceCents,
           });
         }
       }

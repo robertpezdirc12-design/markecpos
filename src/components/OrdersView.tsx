@@ -328,6 +328,14 @@ export function OrdersView({
     if (!selectedOrder || targetTableNumber === '') return;
     const nextTableNum = Number(targetTableNumber);
     if (!Number.isFinite(nextTableNum) || nextTableNum === selectedOrder.tableNumber) return;
+    const nextTable = tables.find((t) => t.number === nextTableNum);
+    if (!nextTable || nextTable.status !== 'available' || nextTable.capacity < selectedOrder.guestCount) {
+      onShowToast(
+        `Miza ${nextTableNum} ni prosta ali ima premajhno kapaciteto. Najprej sprosti mizo.`,
+        'error'
+      );
+      return;
+    }
 
     const oldTableNum = selectedOrder.tableNumber;
     const nowIso = new Date().toISOString();
@@ -2526,13 +2534,29 @@ export function OrdersView({
             >
               <option value="">Izberite mizo…</option>
               {tables
-                .filter((t) => t.number !== selectedOrder.tableNumber)
+                .filter(
+                  (t) =>
+                    t.number !== selectedOrder.tableNumber &&
+                    t.status === 'available' &&
+                    t.capacity >= selectedOrder.guestCount
+                )
                 .map((t) => (
                   <option key={t.id} value={t.number}>
-                    Miza {t.number} ({t.status === 'available' ? 'prosta' : 'zasedena'} · {t.capacity} sed.)
+                    Miza {t.number} (prosta · {t.capacity} sed.)
                   </option>
                 ))}
             </select>
+            {!tables.some(
+              (t) =>
+                t.number !== selectedOrder.tableNumber &&
+                t.status === 'available' &&
+                t.capacity >= selectedOrder.guestCount
+            ) && (
+              <p className="text-[13px] text-[#AD3030]">
+                Nobena prosta miza ima dovolj mest za {selectedOrder.guestCount}{' '}
+                {selectedOrder.guestCount === 1 ? 'osebu' : 'oseb'}. Najprej sprosti mizo.
+              </p>
+            )}
             <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
               <button
                 type="button"

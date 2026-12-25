@@ -209,8 +209,13 @@ export function Navigation({
     return null;
   };
 
+  const visibleNavGroups = NAV_GROUPS.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => canViewNav(permissions, activeOperator.role, item.id)),
+  })).filter((group) => group.items.length > 0);
+
   const renderNavItems = (isDrawer: boolean) =>
-    NAV_GROUPS.map((group, gIdx) => (
+    visibleNavGroups.map((group, gIdx) => (
       <div key={group.title} className={gIdx > 0 ? 'mt-1' : ''}>
         {isDrawer ? (
           <div className="px-3 pt-4 pb-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#63635D]">

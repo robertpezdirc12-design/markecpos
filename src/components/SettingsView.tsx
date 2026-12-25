@@ -204,7 +204,6 @@ export function SettingsView({
   const [opRole, setOpRole] = useState<'manager' | 'server' | 'cashier'>('server');
   const [opTaxId, setOpTaxId] = useState('');
   const [opPin, setOpPin] = useState('');
-  const [showPin, setShowPin] = useState(false);
   const [pinError, setPinError] = useState('');
   const [opEmploymentType, setOpEmploymentType] = useState<
     'full_time' | 'hours_per_day' | 'student' | 'external'
@@ -611,7 +610,6 @@ export function SettingsView({
       setOpPermissions({ ...ROLE_DEFAULT_PERMISSIONS.server });
     }
     setPinError('');
-    setShowPin(false);
     setIsOpModalOpen(true);
   };
 
@@ -2244,7 +2242,7 @@ export function SettingsView({
                 </label>
                 <div className="flex gap-2">
                   <input
-                    type={showPin ? 'text' : 'password'}
+                    type="password"
                     inputMode="numeric"
                     maxLength={4}
                     value={opPin}
@@ -2255,13 +2253,6 @@ export function SettingsView({
                     placeholder="1234"
                     className="h-[44px] px-3 flex-1 rounded border border-[#DEDFD8] text-[14px] tabular-nums"
                   />
-                  <button
-                    type="button"
-                    onClick={() => setShowPin((s) => !s)}
-                    className="h-[44px] px-3 rounded border border-[#DEDFD8] text-[13px] font-semibold text-[#282824]"
-                  >
-                    {showPin ? 'Skrij' : 'Prikaži'}
-                  </button>
                 </div>
                 {pinError && <p className="mt-1 text-[12px] text-[#AD3030]">{pinError}</p>}
               </div>

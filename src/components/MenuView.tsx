@@ -66,6 +66,7 @@ import { MenuPrintModal } from './menu/MenuPrintModal';
 import { PriceListsPanel } from './menu/PriceListsPanel';
 import { validateStockThresholds } from '../lib/stockThresholds';
 import { requiresManagerPriceApproval } from '../lib/priceEdit';
+import { findDuplicateMenuItemCode } from '../lib/dataCleanup';
 
 interface MenuViewProps {
   menuItems: MenuItem[];
@@ -421,11 +422,24 @@ export function MenuView({
         }
 
         const round2 = (n: number) => Math.max(0, Math.round(n * 100) / 100);
-        const onHand = round2(Number(formStockOnHand) || 0);
-        const par = round2(Number(formParLevel) || 0);
-        const lowAt = round2(Number(formLowStockAt) || 0);
+                const onHand = round2(Number(formStockOnHand) || 0);
+                const par = round2(Number(formParLevel) || 0);
+                const lowAt = round2(Number(formLowStockAt) || 0);
 
-        const stockErrorMsg = formTrackStock
+                const duplicateCode = findDuplicateMenuItemCode(
+                  menuItems,
+                  formCode,
+                  editingItem?.id
+                );
+                if (duplicateCode) {
+                  onShowToast(
+                    `Šifra artikla »${duplicateCode.code}« že obstaja pri ${duplicateCode.name}.`,
+                    'error'
+                  );
+                  return;
+                }
+
+                const stockErrorMsg = formTrackStock
           ? validateStockThresholds(onHand, par, lowAt)
           : null;
         if (stockErrorMsg) {

@@ -30,26 +30,62 @@ export function SeatPartyDialog({
   const [occupiedNote, setOccupiedNote] = useState('');
 
   useEffect(() => {
-    if (!open) return;
-    setPartySize(initialPartySize);
-    setOccupiedNote('');
+      if (!open) return;
+      setPartySize(initialPartySize);
+      setOccupiedNote('');
 
-    const pref = preferredTableId
-      ? tables.find((t) => t.id === preferredTableId)
-      : null;
+      const pref = preferredTableId
+        ? tables.find((t) => t.id === preferredTableId)
+        : null;
 
-    if (pref && pref.status === 'available' && pref.capacity >= initialPartySize) {
-      setSelectedTableNum(pref.number);
-    } else {
-      if (pref && pref.status !== 'available') {
-        setOccupiedNote(`Miza ${pref.number} je zasedena. Izberite drugo mizo.`);
+      if (pref && pref.status === 'available' && pref.capacity >= initialPartySize) {
+        setSelectedTableNum(pref.number);
+      } else {
+        if (pref && pref.status !== 'available') {
+          setOccupiedNote(`Miza ${pref.number} je zasedena. Izberite drugo mizo.`);
+        }
+        const firstAvail = tables.find(
+          (t) => t.status === 'available' && t.capacity >= initialPartySize
+        );
+        setSelectedTableNum(firstAvail ? firstAvail.number : null);
       }
+    }, [open, initialPartySize, preferredTableId, tables]);
+
+    // Sprememba velikosti skupine ne sme ostaviti vključene mize, ki je premajhna.
+    useEffect(() => {
+      if (!open || partySize < 1) {
+        setSelectedTableNum(null);
+        return;
+      }
+      const stillFits =
+        selectedTableNum !== null &&
+        tables.some(
+          (t) =>
+            t.number === selectedTableNum &&
+            t.status === 'available' &&
+            t.capacity >= partySize
+        );
+      if (stillFits) return;
       const firstAvail = tables.find(
-        (t) => t.status === 'available' && t.capacity >= initialPartySize
+        (t) =>
+          t.status === 'available' &&
+          t.capacity >= partySize &&
+          (preferredTableId ? t.id !== preferredTableId : true)
       );
       setSelectedTableNum(firstAvail ? firstAvail.number : null);
-    }
-  }, [open, initialPartySize, preferredTableId, tables]);
+    }, [open, partySize, selectedTableNum, tables, preferredTableId]);
+
+    const selectedTable =
+      selectedTableNum !== null
+        ? tables.find((t) => t.number === selectedTableNum)
+        : undefined;
+    const selectedTableFits =
+      !!selectedTable &&
+      selectedTable.status === 'available' &&
+      selectedTable.capacity >= partySize;
+
+    const canConfirm =
+      partySize >= 1 && !!selectedTable && selectedTableFits;
 
   return (
     <Modal open={open} onClose={onClose} titleId="seat-party-title" maxWidthClass="max-w-[540px]">
@@ -161,13 +197,13 @@ export function SeatPartyDialog({
           Prekliči
         </button>
         <button
-          type="button"
-          disabled={selectedTableNum === null}
-          onClick={() => selectedTableNum !== null && onConfirm(selectedTableNum, partySize)}
-          className="h-12 px-5 rounded-lg bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B] focus-visible:ring-offset-2"
-        >
-          Namesti in odpri račun
-        </button>
+                  type="button"
+                  disabled={!canConfirm}
+                  onClick={() => canConfirm && onConfirm(selectedTableNum!, partySize)}
+                  className="h-12 px-5 rounded-lg bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B] focus-visible:ring-offset-2"
+                >
+                  Namesti in odpri račun
+                </button>
       </div>
     </Modal>
   );

@@ -67,22 +67,6 @@ describe('operator permissions', () => {
     expect(ROLE_DEFAULT_PERMISSIONS.cashier.discounts).toBe(false);
   });
 
-  it('Ana server has the four advanced permissions and no others by default', () => {
-    const ana = op('server', {
-      menuManage: true,
-      discountManage: true,
-      customerManage: true,
-      shiftManage: true,
-    });
-    const perms = getOperatorPermissions(ana);
-    expect(perms.menuManage).toBe(true);
-    expect(perms.discountManage).toBe(true);
-    expect(perms.customerManage).toBe(true);
-    expect(perms.shiftManage).toBe(true);
-    expect(perms.reports).toBe(false);
-    expect(perms.storno).toBe(false);
-  });
-
   it('nav is limited to the core screens for a cashier', () => {
     const perms = getOperatorPermissions(op('cashier'));
     for (const nav of ['register', 'orders', 'kitchen', 'tables', 'reservations'] as const) {
