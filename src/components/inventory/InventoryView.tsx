@@ -735,11 +735,13 @@ export function InventoryView({
                     const catName = categoryNameMap.get(it.category);
                     const ratio = it.parLevel > 0 ? Math.min(1, it.stockOnHand / it.parLevel) : 0;
                     const barColor =
-                      st === 'out'
-                        ? 'bg-[#AD3030]'
-                        : st === 'low'
-                        ? 'bg-[#825400]'
-                        : 'bg-[#3D580B]';
+                                          st === 'out'
+                                            ? 'bg-[#AD3030]'
+                                            : st === 'low'
+                                            ? 'bg-[#825400]'
+                                            : st === 'below_par'
+                                            ? 'bg-[#B45309]'
+                                            : 'bg-[#3D580B]';
 
                     return (
                       <tr key={it.id} className="hover:bg-[#F7F6F3]/70">
@@ -818,10 +820,12 @@ export function InventoryView({
                           ) : !it.available ? (
                             <span className="text-[#AD3030]">Ročno razprodano</span>
                           ) : st === 'low' ? (
-                            <span className="text-[#825400]">Nizka zaloga</span>
-                          ) : (
-                            <span className="text-[#256044]">Na zalogi</span>
-                          )}
+                                                      <span className="text-[#825400]">Nizka zaloga</span>
+                                                    ) : st === 'below_par' ? (
+                                                      <span className="text-[#B45309]">Pod ciljem</span>
+                                                    ) : (
+                                                      <span className="text-[#256044]">Na zalogi</span>
+                                                    )}
                         </td>
 
                         <td className="py-3 px-4 text-right">

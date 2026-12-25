@@ -12,6 +12,7 @@ import {
 } from '../types';
 import { formatCents, formatDateTime, formatTime } from '../storage';
 import { orderMatchesSearch } from '../lib/search';
+import { matchesOperatorScope } from '../lib/operatorScope';
 import { parseEurToCents } from '../lib/totals';
 import { OrderTotals } from './OrderTotals';
 import { 
@@ -244,8 +245,8 @@ export function OrdersView({
   }, [allOrdersList, activeTab]);
 
   // Apply search & advanced filters
-  const filteredOrders = useMemo(() => {
-      return tabFilteredOrders.filter((order) => {
+    const filteredOrders = useMemo(() => {
+        return tabFilteredOrders.filter((order) => {
         // Search: match query words across order number, table, customer, and all dish/item names
         if (!orderMatchesSearch(order, searchQuery)) return false;
 
@@ -259,7 +260,7 @@ export function OrdersView({
       if (paymentStatusFilter !== 'all' && order.paymentStatus !== paymentStatusFilter) return false;
 
       // Operator scope ('mine' = Orderman Moja naročila)
-      if (scopeFilter === 'mine' && order.operatorId !== activeOperator.id) return false;
+      if (!matchesOperatorScope(order, activeOperator.id, scopeFilter)) return false;
 
       // Operator dropdown filter
       if (operatorFilter !== 'all' && order.operatorId !== operatorFilter) return false;

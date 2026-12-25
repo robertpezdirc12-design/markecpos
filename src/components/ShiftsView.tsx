@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { Shift, Operator, Order, CashMovement, RestaurantSettings, AttendanceRecord, WorkTimeEntry } from '../types';
 import { computeShiftAggregates, formatCents, formatDateTime, formatTime } from '../storage';
 import { parseEurToCents } from '../lib/totals';
+import { validateCashMovement } from '../lib/cashMovement';
 import { getFiscalCountry } from '../lib/fiscal';
 import { 
   Clock, 
@@ -183,11 +184,21 @@ export function ShiftsView({
       return;
     }
     if (!movementReason.trim()) {
-      onShowToast('Razlog za premik gotovine je obvezen', 'error');
-      return;
-    }
+          onShowToast('Razlog za premik gotovine je obvezen', 'error');
+          return;
+        }
+        const validation = validateCashMovement({
+          type: movementType,
+          amountCents: parsed,
+          availableCents: shiftMetrics?.expectedCashCents ?? 0,
+          isOpen: Boolean(currentShift && currentShift.status === 'open'),
+        });
+        if (!validation.ok) {
+          onShowToast(validation.error ?? 'Premik gotovine ni mogoč.', 'error');
+          return;
+        }
 
-    onAddCashMovement(movementType, parsed, movementReason.trim());
+        onAddCashMovement(movementType, parsed, movementReason.trim());
     setIsMovementModalOpen(false);
     onShowToast(movementType === 'paid_in' ? 'Polog gotovine zabeležen' : 'Dvig gotovine zabeležen', 'success');
   };

@@ -400,7 +400,7 @@ export function DiscountSheet({
                     setCouponInput(e.target.value.toUpperCase());
                     if (couponError) setCouponError('');
                   }}
-                  placeholder="DOBRODOSLI10"
+                  placeholder="Vnesite kodo"
                   className="flex-1 h-12 px-3.5 rounded-[6px] border border-[#DEDFD8] font-semibold tracking-[0.06em] uppercase text-[15px]"
                 />
                 <button
@@ -416,8 +416,8 @@ export function DiscountSheet({
                 </p>
               )}
               <p className="text-[12px] text-[#63635D]">
-                Poskusite DOBRODOSLI10 (račun nad 40 €) ali VIKEND5 (vikendi, račun nad 25 €).
-              </p>
+                              Kode preveri sistem; napačne ali neveljavne kode so zavrnjene.
+                            </p>
             </form>
           )}
         </div>

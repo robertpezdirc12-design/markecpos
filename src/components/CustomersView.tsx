@@ -3,6 +3,7 @@ import { Customer, DeliveryNote, Order } from '../types';
 import { formatCents, formatDateTime } from '../storage';
 import { SuppliersTab } from './office/SuppliersTab';
 import { CustomerEInvoicePanel } from './office/CustomerEInvoicePanel';
+import { validateCustomerDraft } from '../lib/customerValidation';
 import { 
   Search, 
   Plus, 
@@ -50,6 +51,7 @@ export function CustomersView({
   const [formPhone, setFormPhone] = useState('');
   const [formEmail, setFormEmail] = useState('');
   const [formNotes, setFormNotes] = useState('');
+  const [formError, setFormError] = useState('');
 
   // Selected customer
   const selectedCustomer = useMemo(() => {
@@ -77,32 +79,43 @@ export function CustomersView({
   }, [customers, searchQuery]);
 
   // Open modal
-  const handleOpenModal = (c?: Customer) => {
-    if (c) {
-      setEditingCustomer(c);
-      setFormName(c.name);
-      setFormPhone(c.phone);
-      setFormEmail(c.email);
-      setFormNotes(c.serviceNotes);
-    } else {
-      setEditingCustomer(null);
-      setFormName('');
-      setFormPhone('');
-      setFormEmail('');
-      setFormNotes('');
-    }
-    setIsModalOpen(true);
-  };
+    const handleOpenModal = (c?: Customer) => {
+      if (c) {
+        setEditingCustomer(c);
+        setFormName(c.name);
+        setFormPhone(c.phone);
+        setFormEmail(c.email);
+        setFormNotes(c.serviceNotes);
+      } else {
+        setEditingCustomer(null);
+        setFormName('');
+        setFormPhone('');
+        setFormEmail('');
+        setFormNotes('');
+      }
+      setFormError('');
+      setIsModalOpen(true);
+    };
 
-  // Save Customer
-  const handleSave = () => {
-    if (!formName.trim()) {
-      onShowToast('Ime stranke je obvezno', 'error');
-      return;
-    }
+    // Save Customer
+    const handleSave = () => {
+      setFormError('');
+      if (!formName.trim()) {
+        setFormError('Ime stranke je obvezno.');
+        return;
+      }
+      const email = formEmail.trim();
+            const check = validateCustomerDraft(
+              { name: formName, phone: formPhone, email, editingId: editingCustomer?.id },
+              customers
+            );
+            if (!check.ok) {
+              setFormError(check.error ?? 'Stranka ni veljavna.');
+              return;
+            }
 
-    const now = new Date().toISOString();
-    const customerToSave: Customer = {
+            const now = new Date().toISOString();
+            const customerToSave: Customer = {
       id: editingCustomer ? editingCustomer.id : `cust-${Date.now()}`,
       name: formName.trim(),
       phone: formPhone.trim(),
@@ -485,7 +498,12 @@ export function CustomersView({
             </div>
 
             <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
-              <button
+                          {formError && (
+                            <div className="mr-auto text-[12px] text-[#AD3030]" role="alert">
+                              {formError}
+                            </div>
+                          )}
+                          <button
                 onClick={() => setIsModalOpen(false)}
                 className="h-[40px] px-4 rounded border border-[#DEDFD8] text-[14px]"
               >

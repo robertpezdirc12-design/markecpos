@@ -15,7 +15,7 @@ import {
   nextHappyHour,
 } from '../../lib/discounts';
 import { dateKey, formatClock, formatHHMM, formatMonthDay, parseHHMM } from '../../lib/time';
-import { formatCents } from '../../lib/totals';
+import { formatCents, formatDiscountCents } from '../../lib/totals';
 import { DiscountRuleDialog } from './DiscountRuleDialog';
 
 interface DiscountsViewProps {
@@ -622,8 +622,8 @@ export function DiscountsView({
                       </td>
                       <td className="py-2.5 px-3 text-[#282824]">{row.name}</td>
                       <td className="py-2.5 px-3 text-right font-semibold text-[#AD3030] tabular-nums">
-                        −{formatCents(row.amountCents)}
-                      </td>
+                                              {formatDiscountCents(row.amountCents)}
+                                            </td>
                       <td className="py-2.5 px-3 text-[#63635D]">{row.operatorName}</td>
                       <td className="py-2.5 px-4 text-[#63635D]">{row.approvedBy}</td>
                     </tr>
@@ -635,8 +635,8 @@ export function DiscountsView({
                       Danes: {todayActivity.length} popustov
                     </td>
                     <td className="py-2.5 px-3 text-right text-[#AD3030] tabular-nums">
-                      −{formatCents(activitySum)}
-                    </td>
+                                          {formatDiscountCents(activitySum)}
+                                        </td>
                     <td colSpan={2} />
                   </tr>
                 </tfoot>

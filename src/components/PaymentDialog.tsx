@@ -74,6 +74,9 @@ const NON_FISCAL_PERMISSION: Record<NonFiscalKind, PermissionKey> = {
   delivery_note: 'deliveryNotes',
 };
 
+const MAX_CASH_TENDERED_CENTS = 500000;
+const MAX_TIP_CENTS = 100000;
+
 export function PaymentDialog({
   isOpen,
   order,
@@ -255,12 +258,28 @@ export function PaymentDialog({
       );
       return;
     }
-    if (tenderedCents < currentRemainingCents) {
-      setErrorMessage(
-        `Prejeti znesek mora biti najmanj enak preostanku (${formatCents(currentRemainingCents)}).`
-      );
-      return;
-    }
+    if (tenderedCents > MAX_CASH_TENDERED_CENTS) {
+          setErrorMessage(
+            `Znesek gotovine preseče zgornjo mejo ${formatCents(MAX_CASH_TENDERED_CENTS)}.`
+          );
+          return;
+        }
+        if (tipMode === 'custom' && (!Number.isFinite(parsedCustomTip) || parsedCustomTip < 0)) {
+          setErrorMessage('Napačen znesek napitnine.');
+          return;
+        }
+        if (tipMode === 'custom' && parsedCustomTip > MAX_TIP_CENTS) {
+          setErrorMessage(
+            `Napitnina preseče zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
+          );
+          return;
+        }
+        if (tenderedCents < currentRemainingCents) {
+          setErrorMessage(
+            `Prejeti znesek manjka ${formatCents(currentRemainingCents - tenderedCents)} (potrebujete najmanj ${formatCents(currentRemainingCents)}).`
+          );
+          return;
+        }
 
     const buyerCheck = validateAndBuildBuyerDetails();
     if (buyerCheck.ok === false) {
@@ -302,8 +321,24 @@ export function PaymentDialog({
       : 0;
 
   const handleProcessCardDemo = () => {
-    setErrorMessage(null);
-    const buyerCheck = validateAndBuildBuyerDetails();
+      setErrorMessage(null);
+      if (tipMode === 'custom' && (!Number.isFinite(parsedCustomTip) || parsedCustomTip < 0)) {
+        setErrorMessage('Napačen znesek napitnine.');
+        return;
+      }
+      if (tipMode === 'custom' && parsedCustomTip > MAX_TIP_CENTS) {
+        setErrorMessage(
+          `Napitnina preseče zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
+        );
+        return;
+      }
+      if (cardTipCents > MAX_TIP_CENTS) {
+        setErrorMessage(
+          `Napitnina preseče zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
+        );
+        return;
+      }
+      const buyerCheck = validateAndBuildBuyerDetails();
     if (buyerCheck.ok === false) {
       setErrorMessage(buyerCheck.error);
       return;

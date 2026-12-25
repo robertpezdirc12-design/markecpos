@@ -1,6 +1,6 @@
 import { Category, MenuItem, Order, OrderLine, StockChange } from '../types';
 
-export type StockStatus = 'untracked' | 'ok' | 'low' | 'out';
+export type StockStatus = 'untracked' | 'ok' | 'low' | 'out' | 'below_par';
 export type StockScope = 'drinks' | 'food' | 'all';
 
 const DRINK_CATEGORY_IDS = new Set(['drinks', 'coffee', 'beer', 'wine', 'alcohol', 'cocktails']);
@@ -29,10 +29,13 @@ export function formatStockQty(qty: number, unit?: string): string {
   return unit && unit !== 'kos' ? `${str} ${unit}` : str;
 }
 
-export function stockStatus(item: Pick<MenuItem, 'trackStock' | 'stockOnHand' | 'lowStockAt'>): StockStatus {
+export function stockStatus(
+  item: Pick<MenuItem, 'trackStock' | 'stockOnHand' | 'lowStockAt' | 'parLevel'>
+): StockStatus {
   if (!item.trackStock) return 'untracked';
   if (item.stockOnHand <= 0) return 'out';
   if (item.stockOnHand <= item.lowStockAt) return 'low';
+  if (item.stockOnHand < item.parLevel) return 'below_par';
   return 'ok';
 }
 

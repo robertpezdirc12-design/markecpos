@@ -61,6 +61,7 @@ import { QuickShortcutsPanel } from './menu/QuickShortcutsPanel';
 import { GiftVouchersPanel } from './menu/GiftVouchersPanel';
 import { MenuPrintModal } from './menu/MenuPrintModal';
 import { PriceListsPanel } from './menu/PriceListsPanel';
+import { validateStockThresholds } from '../lib/stockThresholds';
 
 interface MenuViewProps {
   menuItems: MenuItem[];
@@ -276,7 +277,7 @@ export function MenuView({
   };
 
   // Save Item
-  const handleSaveItem = () => {
+    const handleSaveItem = () => {
     if (!formName.trim()) {
       onShowToast('Ime jedi je obvezno', 'error');
       return;
@@ -292,11 +293,14 @@ export function MenuView({
     const par = round2(Number(formParLevel) || 0);
     const lowAt = round2(Number(formLowStockAt) || 0);
 
-    if (formTrackStock && lowAt > par) {
-      setStockError('Prag nizke zaloge ne sme biti višji od ciljne zaloge.');
-      return;
-    }
-    setStockError('');
+    const stockErrorMsg = formTrackStock
+          ? validateStockThresholds(onHand, par, lowAt)
+          : null;
+        if (stockErrorMsg) {
+          setStockError(stockErrorMsg);
+          return;
+        }
+        setStockError('');
 
     const prevOnHand = editingItem ? editingItem.stockOnHand : onHand;
     const itemId = editingItem ? editingItem.id : `item-${Date.now()}`;
