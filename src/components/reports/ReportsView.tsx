@@ -26,7 +26,7 @@ import {
 } from '../../lib/reports';
 import { addDaysKey, dateKey, formatDateShort, formatHourLabel, formatMonthDay } from '../../lib/time';
 import { formatCents } from '../../lib/totals';
-import { customRangeError } from '../../lib/reportRange';
+import { MIN_REPORT_DATE, customRangeError } from '../../lib/reportRange';
 import { BarChart } from './BarChart';
 import { ChartCard } from './ChartCard';
 import { HBarChart } from './HBarChart';
@@ -69,7 +69,7 @@ export function ReportsView({
 }: ReportsViewProps) {
   const today = dateKey(new Date());
   const yesterday = addDaysKey(today, -1);
-  const minDate = addDaysKey(today, -14);
+  const minDate = MIN_REPORT_DATE;
 
   const allOrders = useMemo(
     () => [...orderHistory, ...orders],

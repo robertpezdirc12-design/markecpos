@@ -17,4 +17,8 @@ describe('custom report range', () => {
   it('accepts today as the end date', () => {
     expect(customRangeError('2026-12-18', '2026-12-24', '2026-12-24')).toBe('');
   });
+
+  it('rejects the year 0024 even when the range otherwise looks valid', () => {
+    expect(customRangeError('0024-12-24', '2026-12-24', '2026-12-24')).toContain('pre-star');
+  });
 });
