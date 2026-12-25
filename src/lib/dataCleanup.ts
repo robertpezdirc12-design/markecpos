@@ -50,8 +50,14 @@ const isTestOrder = (order: Order): boolean =>
     `${order.orderNumber} ${order.customerName ?? ''} ${order.internalNote ?? ''}`
   );
 
-const customerName = (c: Customer): string =>
-  (c.name ?? '').trim().toLowerCase();
+const customerKey = (c: Customer): string | null => {
+  const phone = (c.phone ?? '').trim().toLowerCase();
+  if (phone) return `phone:${phone}`;
+  const email = (c.email ?? '').trim().toLowerCase();
+  if (email) return `email:${email}`;
+  const name = (c.name ?? '').trim().toLowerCase();
+  return name ? `name:${name}` : null;
+};
 
 /** Odstrani testne/negativne podatke in podvojene šifre artiklov. */
 export function cleanupTestData(
@@ -80,16 +86,16 @@ export function cleanupTestData(
     keptItems.push(item);
   }
 
-  const firstCustomerKey = new Map<string, string>();
+  const seenCustomerKeys = new Set<string>();
   const keptCustomers: Customer[] = [];
   let removedCustomers = 0;
   for (const customer of customers) {
-    const key = customerName(customer);
-    if (key && firstCustomerKey.has(key)) {
+    const key = customerKey(customer);
+    if (key && seenCustomerKeys.has(key)) {
       removedCustomers += 1;
       continue;
     }
-    if (key) firstCustomerKey.set(key, customer.id);
+    if (key) seenCustomerKeys.add(key);
     keptCustomers.push(customer);
   }
 
@@ -126,35 +132,44 @@ export function cleanupTestData(
   }
 
   // Poštevanka je mora biti enolična tudi s starimi podatki. Dvojike
-  // pisemo z novo, prosto številko; preostale podatke niso izgubljeni.
+  // pisemo z novo, prosto številko za zadnjo znano številko; preostale podatke
+  // niso izgubljeni.
+  const prefix = settings?.receiptPrefix || 'RAC';
+  const numericPart = (orderNumber: string): number => {
+    const prefixWithDash = `${prefix}-`;
+    if (!orderNumber.startsWith(prefixWithDash)) return 0;
+    const parsed = Number(orderNumber.slice(prefixWithDash.length));
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  const maxExisting = Math.max(
+    0,
+    ...[...uniqueOrders, ...uniqueHistory].map((order) => numericPart(order.orderNumber))
+  );
+  let next = Math.max(settings?.nextReceiptNumber ?? 1, maxExisting + 1);
   const seenNumbers = new Set<string>();
   const renumbered: Order[] = [];
   let renumberedOrders = 0;
-  let next = 0;
   for (const order of [...uniqueOrders, ...uniqueHistory]) {
     if (!seenNumbers.has(order.orderNumber)) {
       seenNumbers.add(order.orderNumber);
       renumbered.push(order);
       continue;
     }
-    next += 1;
-    let newNumber = order.orderNumber;
-    while (seenNumbers.has(newNumber)) newNumber = `RAC-${next}`;
+    let newNumber = `${prefix}-${next}`;
+    while (seenNumbers.has(newNumber)) {
+      next += 1;
+      newNumber = `${prefix}-${next}`;
+    }
     seenNumbers.add(newNumber);
-    renumberedOrders += 1;
     renumbered.push({ ...order, orderNumber: newNumber });
+    renumberedOrders += 1;
+    next += 1;
   }
 
-  const nextReceiptNumberValue =
-    renumberedOrders > 0
-      ? Math.max(
-          nextReceiptNumber(renumbered, {
-            receiptPrefix: 'RAC',
-            nextReceiptNumber: 0,
-          } as RestaurantSettings) + 1,
-          ...renumbered.map((o) => Number(o.orderNumber.replace(/^RAC-(\d+)$/, '$1')) || 0)
-        )
-      : nextReceiptNumber(renumbered, settingsFor(settings?.nextReceiptNumber ?? 1));
+  const nextReceiptNumberValue = nextReceiptNumber(
+    renumbered,
+    settingsFor(settings?.nextReceiptNumber ?? 1)
+  );
 
   const cleanedOrders = renumbered.slice(0, uniqueOrders.length);
   const cleanedHistory = renumbered.slice(uniqueOrders.length);
