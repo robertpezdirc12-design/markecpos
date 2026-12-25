@@ -139,10 +139,10 @@ export function TablesView({
     const sourceOrder = tableOrderMap.get(transferringTable.number);
     const now = new Date().toISOString();
 
-    // 1. Update source table to available (or needs cleaning)
+    // 1. Update source table to needs cleaning
     const updatedSource: RestaurantTable = {
       ...transferringTable,
-      status: 'available',
+      status: 'needs_cleaning',
       currentOrderId: null,
       currentGuestCount: null,
       seatedAt: null,
@@ -263,7 +263,7 @@ export function TablesView({
 
     const updatedSourceTable: RestaurantTable = {
       ...mergingTable,
-      status: 'available',
+      status: 'needs_cleaning',
       currentOrderId: null,
       currentGuestCount: null,
       seatedAt: null,
@@ -389,7 +389,7 @@ export function TablesView({
 
         <div className="p-3 rounded-lg border border-[#DEDFD8] bg-white flex flex-col">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#825400]">
-            Za pospravit
+            Posprava
           </span>
           <span className="text-[20px] font-bold tabular-nums text-[#825400]">
             {summary.needsCleaning}
@@ -398,7 +398,7 @@ export function TablesView({
 
         <div className="p-3 rounded-lg border border-[#DEDFD8] bg-white flex flex-col col-span-2 sm:col-span-1">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#63635D]">
-            Posedenih gostov
+            Posedeni gosti
           </span>
           <span className="text-[20px] font-bold tabular-nums text-[#282824]">
             {summary.seatedGuests}
@@ -471,7 +471,7 @@ export function TablesView({
                                 )}
                                 {isCleaning && (
                                   <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#FFF2D1] text-[#825400] border border-[#825400]/40">
-                                    Za pospravit
+                                    Posprava
                                   </span>
                                 )}
                               </div>
@@ -652,7 +652,7 @@ export function TablesView({
                       )}
                       {table.status === 'needs_cleaning' && (
                         <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-[#FFF2D1] text-[#825400]">
-                          Za pospravit
+                          Posprava
                         </span>
                       )}
                     </td>

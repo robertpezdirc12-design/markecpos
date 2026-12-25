@@ -2,6 +2,7 @@ import { dateKey, parseHHMM } from './time';
 
 export interface ReservationTableInput {
   id: string;
+  number: string | number;
   capacity: number;
 }
 
@@ -102,10 +103,10 @@ export function validateReservationDraft(input: ReservationDraftInput): {
   if (input.tableId && !table) {
     errors.table = 'Izberite veljavno mizo.';
   } else if (table && table.capacity < input.partySize) {
-    errors.table = `Miza ${table.id} ima samo ${table.capacity} mest za ${input.partySize} oseb.`;
-  } else if (!input.tableId && requiresTableForParty(input.partySize)) {
-    errors.table = `Pri ${input.partySize} oseh je potrebna miza. Izberite mizo ali ponesilni tipp.`;
-  }
+      errors.table = `Miza ${table.number} ima samo ${table.capacity} mest za ${input.partySize} oseb.`;
+    } else if (!input.tableId && requiresTableForParty(input.partySize)) {
+      errors.table = `Pri ${input.partySize} oseh je potrebna miza. Izberite ustrezno mizo.`;
+    }
 
   if (!errors.table && input.tableId) {
     const start = parseHHMM(input.time);

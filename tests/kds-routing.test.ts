@@ -4,9 +4,11 @@ import { initialMenuItems } from '../src/demoData';
 import type { Order } from '../src/types';
 
 describe('kitchen routing', () => {
-  it('sends focaccia to the pastry station from the menu item', () => {
+  it('sends focaccia to the oven station, not pastry', () => {
     const focaccia = initialMenuItems.find((m) => m.id === 'item-1');
-    expect(focaccia?.station).toBe('pastry');
+    expect(focaccia?.category).toBe('starters');
+    expect(focaccia?.station).toBe('oven');
+    expect(focaccia?.station).not.toBe('pastry');
 
     const order = {
       id: 'order-1',
@@ -26,15 +28,15 @@ describe('kitchen routing', () => {
           station: '',
           quantity: 1,
           sent: true,
-                    sentAt: new Date().toISOString(),
-                    voided: false,
-                    bumpedAt: null,
+          sentAt: new Date().toISOString(),
+          voided: false,
+          bumpedAt: null,
         },
       ],
     } as unknown as Order;
 
     const { activeTickets } = buildTickets([order], [focaccia!]);
-        expect(activeTickets).toHaveLength(1);
-    expect(activeTickets[0].station).toBe('pastry');
+    expect(activeTickets).toHaveLength(1);
+    expect(activeTickets[0].station).toBe('oven');
   });
 });

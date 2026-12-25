@@ -112,7 +112,7 @@ export function SeatPartyDialog({
 
             let reason = 'Prosta';
             if (t.status === 'seated') reason = 'Zasedena';
-            else if (t.status === 'needs_cleaning') reason = 'Za pospraviti';
+            else if (t.status === 'needs_cleaning') reason = 'Posprava';
             else if (tooSmall) reason = 'Premajhna';
 
             return (

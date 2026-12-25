@@ -114,7 +114,7 @@ export function ReservationDialog({
         time,
         durationMin,
         tableId,
-        tables: tables.map((t) => ({ id: t.id, capacity: t.capacity })),
+        tables: tables.map((t) => ({ id: t.id, number: t.number, capacity: t.capacity })),
         existingReservations: reservations,
         editingId: editing?.id ?? null,
       });
