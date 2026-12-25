@@ -141,7 +141,7 @@ export function OperatorAccessModal({
               <ShieldCheck className="h-3.5 w-3.5" />
               Hitro prijava
             </div>
-            <p className="mb-2 text-[12px] leading-snug text-[#3D580B]/85">
+            <p className="mb-2 text-[13px] leading-snug text-[#3D580B]/85">
               Uporabniki v delovnem času se prijavijo s klikom. Še vedno je potreben PIN.
             </p>
             <div className="flex flex-wrap gap-1.5">
@@ -152,7 +152,7 @@ export function OperatorAccessModal({
                     key={op.id}
                     type="button"
                     onClick={() => selectOperator(op.id)}
-                    className={`rounded-md border px-2 py-1 text-[12px] font-semibold transition-colors ${
+                    className={`rounded-md border px-2 py-1 text-[13px] font-semibold transition-colors ${
                       selectedId === op.id
                         ? 'border-[#3D580B] bg-[#3D580B] text-white'
                         : 'border-[#C9D6B8] bg-white text-[#282824] hover:bg-[#EDF3E4]'
@@ -249,7 +249,7 @@ export function OperatorAccessModal({
                     key={k}
                     type="button"
                     onClick={clear}
-                    className="flex h-12 items-center justify-center rounded-lg border border-[#DEDFD8] bg-[#F7F6F3] text-[13px] font-semibold text-[#282824] hover:bg-[#ECEAE4]"
+                    className="flex h-12 items-center justify-center rounded-lg border border-[#DEDFD8] bg-[#F7F6F3] text-[14px] font-semibold text-[#282824] hover:bg-[#ECEAE4]"
                   >
                     Počisti
                   </button>
@@ -286,7 +286,7 @@ export function OperatorAccessModal({
           <button
             type="button"
             onClick={onCancel}
-            className="h-10 flex-1 rounded-lg border border-[#DEDFD8] text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3]"
+            className="h-10 flex-1 rounded-lg border border-[#DEDFD8] text-[14px] font-semibold text-[#282824] hover:bg-[#F7F6F3]"
           >
             Prekliči
           </button>
@@ -294,7 +294,7 @@ export function OperatorAccessModal({
             type="button"
             onClick={submit}
             disabled={!selected || pin.length !== 4}
-            className="h-10 flex-1 rounded-lg bg-[#3D580B] text-[13px] font-semibold text-white hover:bg-[#314609] disabled:cursor-not-allowed disabled:opacity-40"
+            className="h-10 flex-1 rounded-lg bg-[#3D580B] text-[14px] font-semibold text-white hover:bg-[#314609] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Prijaviti
           </button>
