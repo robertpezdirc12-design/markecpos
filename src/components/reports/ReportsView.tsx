@@ -76,17 +76,7 @@ export function ReportsView({
     [orderHistory, orders]
   );
 
-  const todayClosedCount = useMemo(
-    () =>
-      orders.filter(
-        (o) => o.serviceStatus === 'closed' && orderBusinessDateKey(o) === today
-      ).length,
-    [orders, today]
-  );
-
-  const [range, setRange] = useState<RangeKey>(() =>
-    todayClosedCount >= 5 ? 'today' : 'yesterday'
-  );
+  const [range, setRange] = useState<RangeKey>('today');
   const [customFrom, setCustomFrom] = useState(addDaysKey(today, -7));
     const [customTo, setCustomTo] = useState(today);
   const [topMetric, setTopMetric] = useState<'qty' | 'rev'>('qty');
@@ -621,6 +611,7 @@ export function ReportsView({
                 <tr>
                   <th scope="col" className="py-2 px-3">Artikel</th>
                   <th scope="col" className="py-2 px-3 text-right">Prodano</th>
+                  <th scope="col" className="py-2 px-3 text-right">Cena</th>
                   <th scope="col" className="py-2 px-3 text-right">Neto prihodek</th>
                 </tr>
               </thead>
@@ -629,6 +620,7 @@ export function ReportsView({
                   <tr key={it.menuItemId}>
                     <td className="py-2 px-3 font-medium">{it.name}</td>
                     <td className="py-2 px-3 text-right">{it.quantity}</td>
+                    <td className="py-2 px-3 text-right">{formatCents(it.unitPriceCents ?? 0)}</td>
                     <td className="py-2 px-3 text-right font-semibold">{formatCents(it.netCents)}</td>
                   </tr>
                 ))}
@@ -638,11 +630,11 @@ export function ReportsView({
         >
           <HBarChart
             title="Najbolje prodajano"
-            desc="Prvih 10 artiklov na meniju."
+            desc="Prvih 10 artiklov na meniju. Cena je cena v jedilniku; neto prihodek lahko razlikuje zaradi popustov in dodatkov."
             rows={topSellers.map((it) => ({
               label: it.name,
               value: topMetric === 'qty' ? it.quantity : it.netCents,
-              valueText: `${it.quantity} kos · ${formatCents(it.netCents)}`,
+              valueText: `${it.quantity} kos · cena ${formatCents(it.unitPriceCents ?? 0)} · ${formatCents(it.netCents)}`,
             }))}
           />
         </ChartCard>

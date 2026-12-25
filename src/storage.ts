@@ -75,6 +75,7 @@ import {
   buildMonthlyAccountingRows,
 } from './lib/attendance';
 import { nextReceiptNumber } from './lib/receiptNumber';
+import { cleanupTestData } from './lib/dataCleanup';
 
 export { formatCents, recalculateOrderTotals };
 
@@ -176,7 +177,7 @@ export const STORAGE_KEYS = {
   CATALOG_VERSION: 'counter_pos_catalog_version_si_v1',
 } as const;
 
-const CURRENT_CATALOG_VERSION = '2026_12_full_917_v3';
+const CURRENT_CATALOG_VERSION = '2026_12_full_917_v4';
 
 let quotaHandler: (() => void) | null = null;
 export function registerQuotaErrorHandler(fn: (() => void) | null) {
@@ -352,21 +353,59 @@ function mergeCatalogDefaultsIntoLocalStorage(): void {
   }
 
   // Ensure orderHistory has closed orders with Čevapčiči
-  const existingHistory = readJson<Order[]>(STORAGE_KEYS.ORDER_HISTORY, []);
-  const hasHistoryCevap = existingHistory.some((o) =>
-    o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
-  );
-  if (!hasHistoryCevap) {
-    const seed = buildSeed(new Date());
-    const histCevap = seed.orderHistory.filter((o) =>
+    const existingHistory = readJson<Order[]>(STORAGE_KEYS.ORDER_HISTORY, []);
+    const hasHistoryCevap = existingHistory.some((o) =>
       o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
     );
-    if (histCevap.length > 0) {
-      writeKey(STORAGE_KEYS.ORDER_HISTORY, JSON.stringify([...histCevap.slice(0, 3), ...existingHistory]));
+    if (!hasHistoryCevap) {
+      const seed = buildSeed(new Date());
+      const histCevap = seed.orderHistory.filter((o) =>
+        o.lines?.some((l) => foldSearchText(l.nameSnapshot).includes('cevapcici'))
+      );
+      if (histCevap.length > 0) {
+        writeKey(
+          STORAGE_KEYS.ORDER_HISTORY,
+          JSON.stringify([...histCevap.slice(0, 3), ...existingHistory])
+        );
+      }
     }
-  }
 
-  writeKey(STORAGE_KEYS.CATALOG_VERSION, CURRENT_CATALOG_VERSION);
+    // Odstrani stara testna/negativna podatka in podvojene šifre artiklov,
+    // poštevankas in številke računov. Zgodi se le ob razliki kataloške
+    // različice, da se stara podatka ne prenesejo naprej.
+    const existingCustomers = readJson<Customer[]>(STORAGE_KEYS.CUSTOMERS, []);
+      const currentOrders = readJson<Order[]>(STORAGE_KEYS.ORDERS, []);
+      const currentHistory = readJson<Order[]>(STORAGE_KEYS.ORDER_HISTORY, []);
+      const existingSettings =
+        readJson<RestaurantSettings>(STORAGE_KEYS.SETTINGS, buildSeed(new Date()).settings);
+      const cleaned = cleanupTestData(
+        syncedItems,
+        existingCustomers,
+        currentOrders,
+        currentHistory,
+        existingSettings
+      );
+
+      if (JSON.stringify(cleaned.menuItems) !== JSON.stringify(syncedItems)) {
+        writeKey(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(cleaned.menuItems));
+      }
+      if (JSON.stringify(cleaned.customers) !== JSON.stringify(existingCustomers)) {
+        writeKey(STORAGE_KEYS.CUSTOMERS, JSON.stringify(cleaned.customers));
+      }
+      if (JSON.stringify(cleaned.orders) !== JSON.stringify(currentOrders)) {
+        writeKey(STORAGE_KEYS.ORDERS, JSON.stringify(cleaned.orders));
+      }
+      if (JSON.stringify(cleaned.orderHistory) !== JSON.stringify(currentHistory)) {
+        writeKey(STORAGE_KEYS.ORDER_HISTORY, JSON.stringify(cleaned.orderHistory));
+      }
+      if (cleaned.nextReceiptNumber !== existingSettings.nextReceiptNumber) {
+        writeKey(
+          STORAGE_KEYS.SETTINGS,
+          JSON.stringify({ ...existingSettings, nextReceiptNumber: cleaned.nextReceiptNumber })
+        );
+      }
+
+    writeKey(STORAGE_KEYS.CATALOG_VERSION, CURRENT_CATALOG_VERSION);
 }
 
 function ensureSeeded(): ReturnType<typeof buildSeed> | null {
@@ -1789,17 +1828,27 @@ export function useStorage() {
   }, []);
 
   const saveMenuItemFn = useCallback((item: MenuItem) => {
-    setMenuItemsState((prev) => {
-      const exists = prev.some((m) => m.id === item.id);
-      const next = exists ? prev.map((m) => (m.id === item.id ? item : m)) : [...prev, item];
-      writeKey(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(next));
-      return next;
-    });
-    refreshStorageBytes();
-    if (cloudUidRef.current) {
-      void upsertWorkspaceDoc(cloudUidRef.current, 'menuItems', item).catch(syncCloudError);
-    }
-  }, [refreshStorageBytes, syncCloudError]);
+      setMenuItemsState((prev) => {
+        const exists = prev.some((m) => m.id === item.id);
+        if (!exists) {
+          const duplicate = prev.find(
+            (m) => m.code.trim() === item.code.trim() && m.code.trim() !== ''
+          );
+          if (duplicate) {
+            // Podvojena šifra artikla ne sme biti shranjena.
+            refreshStorageBytes();
+            return prev;
+          }
+        }
+        const next = exists ? prev.map((m) => (m.id === item.id ? item : m)) : [...prev, item];
+        writeKey(STORAGE_KEYS.MENU_ITEMS, JSON.stringify(next));
+        return next;
+      });
+      refreshStorageBytes();
+      if (cloudUidRef.current) {
+        void upsertWorkspaceDoc(cloudUidRef.current, 'menuItems', item).catch(syncCloudError);
+      }
+    }, [refreshStorageBytes, syncCloudError]);
 
   const saveCategoryFn = useCallback((cat: Category) => {
     const exists = categories.some((c) => c.id === cat.id);
