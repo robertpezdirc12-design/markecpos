@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Customer, MenuItem, Order } from '../src/types';
+import type { Customer, MenuItem, Order, RestaurantSettings } from '../src/types';
 import { cleanupTestData, reconcileReceiptNumbers } from '../src/lib/dataCleanup';
 
 const item = (id: string, code: string, name: string, priceCents: number): MenuItem =>
@@ -101,5 +101,22 @@ describe('workspace cleanup', () => {
     expect(result.settings.nextReceiptNumber).toBeGreaterThan(
       Math.max(...all.map((n) => Number(n.slice(-4))))
     );
+  });
+
+  it('renumbers duplicates from the maximum and keeps same-name customers with different contact data', () => {
+    const customers = [
+      { id: 'c1', name: 'Nino Vidmar', phone: '+38640000001', email: '' } as unknown as Customer,
+      { id: 'c2', name: 'Nino Vidmar', phone: '+38640000002', email: '' } as unknown as Customer,
+    ];
+    const orders = [order('o1', 'RAC-1431'), order('o2', 'RAC-1431')];
+
+    const cleaned = cleanupTestData([], customers, orders, [], {
+      receiptPrefix: 'RAC',
+      nextReceiptNumber: 1430,
+    } as RestaurantSettings);
+
+    expect(cleaned.customers).toHaveLength(2);
+    expect(cleaned.orders.map((o) => o.orderNumber).sort()).toEqual(['RAC-1431', 'RAC-1432']);
+    expect(cleaned.nextReceiptNumber).toBe(1433);
   });
 });
