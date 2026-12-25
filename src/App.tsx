@@ -35,6 +35,8 @@ import { AttendanceModal } from './components/attendance/AttendanceModal';
 import { ManagerPinDialog } from './components/ManagerPinDialog';
 import { OperatorAccessModal } from './components/OperatorAccessModal';
 import { getOperatorPermissions } from './lib/permissions';
+import { canCloseOrder, type CloseOrderGuard } from './lib/orderClose';
+import { canViewNav } from './components/Navigation';
 import { getClockedInOperatorIds } from './lib/operatorAuth';
 import { Toast, ToastMessage } from './components/Toast';
 
@@ -171,11 +173,16 @@ export function App() {
   const [isAttendanceModalOpen, setIsAttendanceModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [reportsPinOpen, setReportsPinOpen] = useState(false);
-    const [reportsUnlocked, setReportsUnlocked] = useState(false);
+      const [reportsUnlocked, setReportsUnlocked] = useState(false);
+      const [pinDialogNav, setPinDialogNav] = useState<ActiveNav | null>(null);
+      const [pinUnlockedNav, setPinUnlockedNav] = useState<ActiveNav | null>(null);
     const [authSigningIn, setAuthSigningIn] = useState(false);
     const [isOperatorUnlocked, setIsOperatorUnlocked] = useState(false);
     const [isOperatorAccessOpen, setIsOperatorAccessOpen] = useState(false);
-    const [operatorAccessMode, setOperatorAccessMode] = useState<'lock' | 'switch'>('lock');
+        const [operatorAccessMode, setOperatorAccessMode] = useState<'lock' | 'switch'>('lock');
+        const permissions = getOperatorPermissions(activeOperator);
+        const navAllowed = (nav: ActiveNav) =>
+          canViewNav(permissions, activeOperator.role, nav) || pinUnlockedNav === nav;
 
     const clockedInOperatorIds = useMemo(
       () => getClockedInOperatorIds(attendance),
@@ -545,7 +552,13 @@ export function App() {
   };
 
   const handleCloseOrder = (order: Order) => {
-    if (!ensureSalesAllowed()) return;
+      if (!ensureSalesAllowed()) return;
+      const closeGuard = canCloseOrder(order);
+          if (!closeGuard.ok) {
+            const message = (closeGuard as Extract<CloseOrderGuard, { ok: false }>).message;
+            showToast(message, 'error');
+            return;
+          }
     const nowIso = new Date().toISOString();
     const workTimeEval = evaluateWorkTimeControl(activeOperator, attendance, nowIso, settings);
     if (workTimeEval.blocked) {
@@ -919,36 +932,67 @@ export function App() {
     }
 
     if (!isOperatorUnlocked) {
-      return (
-        <div className="min-h-screen bg-[#F7F6F3] text-[#282824]">
-          <OperatorAccessModal
-            open
-            mode="lock"
-            operators={operators}
-            activeOperatorId={activeOperator?.id ?? ''}
-            activeOperatorIds={clockedInOperatorIds}
-            onApprove={(op) => {
-              setActiveOperatorId(op.id);
-              setIsOperatorUnlocked(true);
-            }}
-            onCancel={() => {}}
-          />
-        </div>
-      );
-    }
+          return (
+            <div className="min-h-screen bg-[#F7F6F3] text-[#282824]">
+              <OperatorAccessModal
+                open
+                mode="lock"
+                operators={operators}
+                activeOperatorId={activeOperator?.id ?? ''}
+                activeOperatorIds={clockedInOperatorIds}
+                onApprove={(op) => {
+                  setActiveOperatorId(op.id);
+                  setIsOperatorUnlocked(true);
+                }}
+                onCancel={() => {}}
+              />
+            </div>
+          );
+        }
 
-    return (
-    <div className="min-h-screen flex bg-[#F7F6F3] text-[#282824] font-sans antialiased selection:bg-[#EDF3E4] selection:text-[#3D580B]">
-      <Navigation
-        activeNav={route.nav}
-        onSelectNav={navigateTo}
-        restaurantName={settings.name}
-        operators={operators}
-        activeOperator={activeOperator}
-        onSelectOperator={() => {
-          setOperatorAccessMode('switch');
-          setIsOperatorAccessOpen(true);
-        }}
+        if (!navAllowed(route.nav)) {
+          return (
+            <div className="min-h-screen bg-[#F7F6F3] text-[#282824] flex items-center justify-center p-6">
+              <div className="w-full max-w-md rounded-xl border border-[#DEDFD8] bg-white p-6 text-center">
+                <h1 className="font-serif text-[22px] font-semibold">Ta zavisnost je zaklenjena</h1>
+                <p className="mt-2 text-[13px] text-[#63635D]">
+                  {activeOperator.name} ({activeOperator.role === 'manager' ? 'Vodja' : activeOperator.role === 'server' ? 'Natakar' : 'Blagajnik'}) nima pravice za {NAV_TITLES[route.nav].toLowerCase()}.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPinDialogNav(route.nav)}
+                  className="mt-4 h-[42px] px-5 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609]"
+                >
+                  Odobri dostop (PIN vodje)
+                </button>
+              </div>
+              <ManagerPinDialog
+                open={pinDialogNav === route.nav}
+                actionSummary={`Odpri ${NAV_TITLES[route.nav]}`}
+                operators={operators}
+                onApprove={() => {
+                  setPinUnlockedNav(route.nav);
+                  setPinDialogNav(null);
+                }}
+                onCancel={() => setPinDialogNav(null)}
+              />
+            </div>
+          );
+        }
+
+        return (
+          <div className="min-h-screen flex bg-[#F7F6F3] text-[#282824] font-sans antialiased selection:bg-[#EDF3E4] selection:text-[#3D580B]">
+            <Navigation
+              activeNav={route.nav}
+              onSelectNav={navigateTo}
+              restaurantName={settings.name}
+              operators={operators}
+              activeOperator={activeOperator}
+              permissions={permissions}
+              onSelectOperator={() => {
+                setOperatorAccessMode('switch');
+                setIsOperatorAccessOpen(true);
+              }}
         currentShift={currentShift}
         openOrdersCount={openOrdersCount}
         activeTicketsCount={activeTicketsCount}

@@ -227,9 +227,13 @@ export function WaitlistPanel({
               Math.round((now.getTime() - new Date(entry.addedAt).getTime()) / 60000)
             );
             const ratio = entry.quotedMinutes > 0 ? waitedMin / entry.quotedMinutes : 1;
-            const overMin = waitedMin - entry.quotedMinutes;
-            const isOver = overMin > 0;
-            const barColor = isOver
+                        const overMin = waitedMin - entry.quotedMinutes;
+                        const isOver = overMin > 0;
+                        const waitLabel =
+                          waitedMin > 60
+                            ? `Čaka ${waitedMin} min (od ${new Date(entry.addedAt).toLocaleString('sl-SI')}) — podatek star, preverite`
+                            : `Čaka ${waitedMin} min`;
+                        const barColor = isOver
               ? 'bg-[#AD3030]'
               : ratio >= 0.8
               ? 'bg-[#825400]'
@@ -249,7 +253,7 @@ export function WaitlistPanel({
                       </span>
                     </div>
                     <div className="text-[12px] text-[#63635D] tabular-nums mt-0.5">
-                      Čaka {waitedMin} min · ocena {entry.quotedMinutes} min
+                      {waitLabel} · ocena {entry.quotedMinutes} min
                     </div>
                   </div>
                   {entry.status === 'notified' && entry.notifiedAt && (

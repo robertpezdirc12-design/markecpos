@@ -74,6 +74,7 @@ import {
   computeExceededBreakMinutes,
   buildMonthlyAccountingRows,
 } from './lib/attendance';
+import { nextReceiptNumber } from './lib/receiptNumber';
 
 export { formatCents, recalculateOrderTotals };
 
@@ -1003,9 +1004,23 @@ export function useStorage() {
   const [settings, setSettingsState] = useState<RestaurantSettings>(() =>
     initialSeed ? initialSeed.settings : readJson(STORAGE_KEYS.SETTINGS, buildSeed(new Date()).settings)
   );
-  const [operators, setOperatorsState] = useState<Operator[]>(() =>
-    initialSeed ? initialSeed.operators : readJson(STORAGE_KEYS.OPERATORS, [])
-  );
+  const [operators, setOperatorsState] = useState<Operator[]>(() => {
+      const stored = initialSeed ? initialSeed.operators : readJson(STORAGE_KEYS.OPERATORS, []);
+      return stored.map((op) =>
+        op.id === 'op-3'
+          ? {
+              ...op,
+              permissions: {
+                menuManage: true,
+                discountManage: true,
+                customerManage: true,
+                shiftManage: true,
+                ...op.permissions,
+              },
+            }
+          : op
+      );
+    });
   const [activeOperatorId, setActiveOperatorIdState] = useState<string>(() =>
     localStorage.getItem(STORAGE_KEYS.ACTIVE_OPERATOR_ID) || 'op-1'
   );
@@ -1879,12 +1894,13 @@ export function useStorage() {
           orderNumber: `${prefix}${101 + existingCount}`,
         };
       } else if (needsSeqNumber) {
-        const assignedNumber = `${settings.receiptPrefix}${settings.nextReceiptNumber}`;
+        const nextNumber = nextReceiptNumber(orders, settings);
+        const assignedNumber = `${settings.receiptPrefix}${nextNumber}`;
         prepared = { ...prepared, orderNumber: assignedNumber };
         saveSettingsFn({
-          ...settings,
-          nextReceiptNumber: settings.nextReceiptNumber + 1,
-        });
+                  ...settings,
+                  nextReceiptNumber: nextNumber + 1,
+                });
       }
 
       // Ob prvem plačilu vezujemo naročilo na odprto izmeno, če še ni vezano

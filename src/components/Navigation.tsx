@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActiveNav, Operator, Shift, AttendanceState } from '../types';
+import { ActiveNav, Operator, OperatorPermissions, Shift, AttendanceState } from '../types';
 import { useNow } from '../hooks/useNow';
 import { formatClock } from '../lib/time';
 import {
@@ -30,7 +30,8 @@ interface NavigationProps {
   restaurantName?: string;
   operators: Operator[];
   activeOperator: Operator;
-  onSelectOperator: (operatorId: string) => void;
+    permissions: OperatorPermissions;
+    onSelectOperator: (operatorId: string) => void;
   currentShift: Shift | undefined;
   openOrdersCount?: number;
   activeTicketsCount?: number;
@@ -89,13 +90,38 @@ const ROLE_LABELS: Record<Operator['role'], string> = {
   cashier: 'Blagajnik',
 };
 
+const CORE_NAV = new Set<ActiveNav>(['register', 'orders', 'kitchen', 'tables', 'reservations']);
+
+export function canViewNav(permissions: OperatorPermissions, role: Operator['role'], nav: ActiveNav): boolean {
+  if (CORE_NAV.has(nav)) return true;
+  switch (nav) {
+    case 'menu':
+      return permissions.menuManage;
+    case 'inventory':
+      return role === 'manager';
+    case 'discounts':
+      return permissions.discountManage;
+    case 'customers':
+      return permissions.customerManage;
+    case 'reports':
+      return permissions.reports;
+    case 'shifts':
+      return permissions.shiftManage;
+    case 'settings':
+      return role === 'manager';
+    default:
+      return false;
+  }
+}
+
 export function Navigation({
   activeNav,
   onSelectNav,
   restaurantName = 'Bistro Lipa',
   operators,
-  activeOperator,
-  onSelectOperator,
+    activeOperator,
+    permissions,
+    onSelectOperator,
   currentShift,
   openOrdersCount = 0,
   activeTicketsCount = 0,
@@ -202,7 +228,7 @@ export function Navigation({
         )}
 
         <div className="flex flex-col gap-0.5">
-          {group.items.map((item) => {
+          {group.items.filter((item) => canViewNav(permissions, activeOperator.role, item.id)).map((item) => {
             const Icon = item.icon;
             const isSelected = activeNav === item.id;
             const badge = getBadge(item.id);

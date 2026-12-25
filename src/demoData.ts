@@ -119,7 +119,7 @@ export const initialSettings: RestaurantSettings = {
 export const initialOperators: Operator[] = [
   { id: 'op-1', name: 'Maja Novak', initials: 'MN', active: true, role: 'manager', pin: '1234', taxId: '10000001' },
   { id: 'op-2', name: 'Luka Kovač', initials: 'LK', active: true, role: 'manager', pin: '5678', taxId: '10000002' },
-  { id: 'op-3', name: 'Ana Zupan', initials: 'AZ', active: true, role: 'server', pin: '2468', taxId: '10000003' },
+  { id: 'op-3', name: 'Ana Zupan', initials: 'AZ', active: true, role: 'server', pin: '2468', taxId: '10000003', permissions: { menuManage: true, discountManage: true, customerManage: true, shiftManage: true } },
   { id: 'op-4', name: 'Jan Horvat', initials: 'JH', active: true, role: 'cashier', pin: '1357', taxId: '10000004' },
 ];
 

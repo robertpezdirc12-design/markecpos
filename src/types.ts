@@ -82,10 +82,14 @@ export interface OperatorPermissions {
     priceOverride: boolean; // vnos cene pri artiklih s ceno ob prodaji
     transferOrders: boolean; // prenos naročila na drugega operaterja
   mergeOrders: boolean; // združevanje odprtih naročil
-  internalConsumption: boolean; // lastna poraba
-  representation: boolean; // reprezentanca
-  deliveryNotes: boolean; // dobavnice
-}
+    internalConsumption: boolean; // lastna poraba
+    representation: boolean; // reprezentanca
+    deliveryNotes: boolean; // dobavnice
+    menuManage: boolean; // urejanje/arhiviranje jedi
+    discountManage: boolean; // urejanje/brisanje pravil popustov
+    customerManage: boolean; // obravnava strank in osebnih podatkov
+    shiftManage: boolean; // zapiranje izmen in premiki gotovine
+  }
 
 export interface Operator {
   id: string;
