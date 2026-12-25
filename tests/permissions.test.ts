@@ -35,16 +35,20 @@ describe('operator permissions', () => {
     expect(perms.shiftManage).toBe(false);
   });
 
-  it('server defaults do not include reports or sensitive documents', () => {
-    const perms = getOperatorPermissions(op('server'));
-    expect(perms.reports).toBe(false);
-    expect(perms.discounts).toBe(false);
-    expect(perms.comps).toBe(false);
-    expect(perms.priceOverride).toBe(false);
-    expect(perms.internalConsumption).toBe(false);
-    expect(perms.representation).toBe(false);
-    expect(perms.deliveryNotes).toBe(false);
-  });
+  it('server defaults do not include advanced permissions', () => {
+      const perms = getOperatorPermissions(op('server'));
+      expect(perms.reports).toBe(false);
+      expect(perms.discounts).toBe(false);
+      expect(perms.comps).toBe(false);
+      expect(perms.priceOverride).toBe(false);
+      expect(perms.internalConsumption).toBe(false);
+      expect(perms.representation).toBe(false);
+      expect(perms.deliveryNotes).toBe(false);
+      expect(perms.menuManage).toBe(false);
+      expect(perms.discountManage).toBe(false);
+      expect(perms.customerManage).toBe(false);
+      expect(perms.shiftManage).toBe(false);
+    });
 
   it('explicit operator overrides win over role defaults', () => {
     const perms = getOperatorPermissions(
@@ -89,15 +93,13 @@ describe('operator permissions', () => {
     }
   });
 
-  it('Ana sees her four advanced screens and no inventory/reports/settings', () => {
-    const perms = getOperatorPermissions(
-      op('server', { menuManage: true, discountManage: true, customerManage: true, shiftManage: true })
-    );
-    for (const nav of ['menu', 'discounts', 'customers', 'shifts'] as const) {
-      expect(canViewNav(perms, 'server', nav)).toBe(true);
-    }
-    for (const nav of ['inventory', 'reports', 'settings'] as const) {
-      expect(canViewNav(perms, 'server', nav)).toBe(false);
-    }
-  });
+  it('Ana default sees only core screens, no advanced views', () => {
+      const perms = getOperatorPermissions(op('server'));
+      for (const nav of ['register', 'orders', 'kitchen', 'tables', 'reservations'] as const) {
+        expect(canViewNav(perms, 'server', nav)).toBe(true);
+      }
+      for (const nav of ['menu', 'inventory', 'discounts', 'customers', 'reports', 'shifts', 'settings'] as const) {
+        expect(canViewNav(perms, 'server', nav)).toBe(false);
+      }
+    });
 });

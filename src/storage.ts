@@ -1008,17 +1008,17 @@ export function useStorage() {
       const stored = initialSeed ? initialSeed.operators : readJson(STORAGE_KEYS.OPERATORS, []);
       return stored.map((op) =>
         op.id === 'op-3'
-          ? {
-              ...op,
-              permissions: {
-                menuManage: true,
-                discountManage: true,
-                customerManage: true,
-                shiftManage: true,
-                ...op.permissions,
-              },
-            }
-          : op
+                  ? {
+                      ...op,
+                      permissions: {
+                        ...op.permissions,
+                        menuManage: false,
+                        discountManage: false,
+                        customerManage: false,
+                        shiftManage: false,
+                      },
+                    }
+                  : op
       );
     });
   const [activeOperatorId, setActiveOperatorIdState] = useState<string>(() =>
