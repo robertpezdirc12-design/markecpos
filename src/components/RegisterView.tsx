@@ -31,6 +31,7 @@ import {
 import { removeStaleHappyHour } from '../lib/happyHourCleanup';
 import { getOperatorPermissions } from '../lib/permissions';
 import { availableToAdd, canSend, stockStatus } from '../lib/stock';
+import { canCloseOrder, type CloseOrderGuard } from '../lib/orderClose';
 import { formatHHMM } from '../lib/time';
 import { parseEurToCents } from '../lib/totals';
 import {
@@ -1898,9 +1899,15 @@ export function RegisterView({
             <button
               type="button"
               onClick={() => {
-                if (!ensureSalesAllowed()) return;
-                setIsPaymentOpen(true);
-              }}
+                              if (!ensureSalesAllowed()) return;
+                              const payGuard = canCloseOrder(currentOrder);
+                              if (!payGuard.ok) {
+                                const message = (payGuard as Extract<CloseOrderGuard, { ok: false }>).message;
+                                onShowToast(message, 'error');
+                                return;
+                              }
+                              setIsPaymentOpen(true);
+                            }}
               disabled={activeLines.length === 0}
               className="h-[48px] rounded-md bg-[#3D580B] text-white text-[15px] font-semibold hover:bg-[#314609] flex items-center justify-center gap-2 disabled:opacity-50"
             >
