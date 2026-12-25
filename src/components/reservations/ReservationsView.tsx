@@ -32,6 +32,7 @@ import { Modal } from '../Modal';
 import { ReservationDialog } from './ReservationDialog';
 import { SeatPartyDialog } from './SeatPartyDialog';
 import { WaitlistPanel } from './WaitlistPanel';
+import { pluralPeople } from '../../lib/plural';
 
 interface ReservationsViewProps {
   reservations: Reservation[];
@@ -484,7 +485,7 @@ export function ReservationsView({
             Rezervirano
           </div>
           <div className="mt-1 font-sans font-bold text-[18px] text-[#282824] tabular-nums">
-            {summary.bookedParties} skupin · {summary.bookedCovers} gostov
+            {summary.bookedParties} skupin · {summary.bookedCovers} {pluralPeople(summary.bookedCovers)}
           </div>
         </div>
         <div className="bg-[#FFFFFF] border border-[#DEDFD8] rounded-[10px] p-3.5">

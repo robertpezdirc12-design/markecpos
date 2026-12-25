@@ -17,6 +17,7 @@ import {
 import { formatCents, formatTime, recalculateOrderTotals } from '../storage';
 import { dateKey, formatHHMM, parseHHMM } from '../lib/time';
 import { SeatPartyDialog } from './reservations/SeatPartyDialog';
+import { pluralGuests } from '../lib/plural';
 
 interface TablesViewProps {
   tables: RestaurantTable[];
@@ -490,7 +491,9 @@ export function TablesView({
                                 </div>
                                 <div className="flex justify-between text-[#63635D]">
                                   <span>
-                                    {table.currentGuestCount || activeOrder.guestCount} gostov
+                                    {table.currentGuestCount || activeOrder.guestCount} {pluralGuests(
+                                      table.currentGuestCount || activeOrder.guestCount
+                                    )}
                                   </span>
                                   <span>{activeOrder.serviceStatus === 'draft' ? 'osnutek' : activeOrder.serviceStatus === 'sent' ? 'poslano' : activeOrder.serviceStatus === 'preparing' ? 'v pripravi' : activeOrder.serviceStatus === 'ready' ? 'pripravljeno' : activeOrder.serviceStatus === 'served' ? 'postreženo' : activeOrder.serviceStatus}</span>
                                 </div>
