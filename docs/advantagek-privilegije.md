@@ -13,7 +13,7 @@ Status:
 | Advantagek | MarkecPOS | Status |
 |---|---|---|
 | Prijava z geslom, iButtonom/RFID ali HRITRO prijavo | 4-znamenkata PIN koda; izbor uporabnika; zaklenjen zaslon z vnosom PIN-a | **DELNO** — PIN je v redu, geslo/iButton/RFID so fizična ali dodatna integracija |
-| Hitro prijava z uporabniškim imenom (po želji z dodatnim geslom) | Modal z istim uporabniki; uporabniki v aktivnem delovnem času so na vrhu (“Hitro prijava”); še vedno je potreben PIN | **DELNO** — hitra izbira je tam, obvezna PIN verifikacija pa ni |
+| Hitra prijava z uporabniškim imenom (po želji z dodatnim geslom) | Modal z istim uporabniki; uporabniki v aktivnem delovnem času so na vrhu (“Hitra prijava”); še vedno je potreben PIN | **DELNO** — hitra izbira je tam, obvezna PIN verifikacija pa ni |
 | Zamenjava uporabnika brez izpodbivanja celotne blagajne | “Zamenjaj uporabnika” v naslovni vrstici; zahteva PIN izbranega uporabnika; ob ponovnem vklopu strani je zaslon zaklenjen | **IMAMO** za PIN, brez ročne “zamrzni zaslon” gumbav in brez avtomatske zamrzovanja po neaktivnosti |
 | Posodabljanje PIN-a/gesla po vlogi | PIN je urejan v Nastavitveh > Uporabniki; spremembe se shranijo za tega uporabnika | **IMAMO** (PIN; geslo ni) |
 
@@ -70,7 +70,7 @@ Vseh 12 pravic je v matriki in so trenutno povezane s prej navedenimi potmi. Še
 ## 4. Kaj smo v tej iteraciji spremenili
 
 - Zaklenjen zaslon pri vklopu aplikacije in zamenjava uporabnika z PIN-om.
-- Hitro prijava za uporabnike v aktivnem delovnem času.
+- Hitra prijava za uporabnike v aktivnem delovnem času.
 - 12 pravic z privzetimi vrednostmi po vlogah in možnostjo ročnih odstopkov.
 - Enkratna avtorizacija za: popuste na postavke, gratis postavke, vnos cene ob prodaji, prenos/združevanje naročil ter interno porabo/reprezentanco/dobavnice.
 - Testi za privzetosti pravic in za PIN/hitro prijava.

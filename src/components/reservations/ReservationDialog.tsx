@@ -3,6 +3,7 @@ import { Minus, Plus, Search, X } from 'lucide-react';
 import { Customer, Reservation, RestaurantTable } from '../../types';
 import { addDaysKey, dateKey, formatHHMM, parseHHMM } from '../../lib/time';
 import { validateReservationDraft } from '../../lib/reservationValidation';
+import { pluralPeople } from '../../lib/plural';
 import { Modal } from '../Modal';
 
 interface ReservationDialogProps {
@@ -404,7 +405,7 @@ export function ReservationDialog({
               const tooSmall = t.capacity < partySize;
               return (
                 <option key={t.id} value={t.id} disabled={tooSmall}>
-                  M{t.number} · {t.capacity} oseb · {t.area}
+                  M{t.number} · {t.capacity} {pluralPeople(t.capacity)} · {t.area}
                   {tooSmall ? ' (premajhna)' : ''}
                 </option>
               );

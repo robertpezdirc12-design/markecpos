@@ -34,6 +34,7 @@ import { availableToAdd, canSend, stockStatus } from '../lib/stock';
 import { canCloseOrder, type CloseOrderGuard } from '../lib/orderClose';
 import { formatHHMM } from '../lib/time';
 import { parseEurToCents } from '../lib/totals';
+import { pluralArticles } from '../lib/plural';
 import {
   formatQtySl,
   loadArticleMetaMap,
@@ -282,7 +283,7 @@ export function RegisterView({
             discountRulesMap
           )
         );
-        onShowToast(`Zastarel popust vesele ure je odstranjen (${removed} artiklov).`, 'info');
+        onShowToast(`Zastarel popust vesele ure je odstranjen (${removed} ${pluralArticles(removed)}).`, 'info');
       }, [currentOrder, discountRules, now, menuItemsMap, discountRulesMap, onUpdateOrder, onShowToast]);
 
   const buildNewLine = (

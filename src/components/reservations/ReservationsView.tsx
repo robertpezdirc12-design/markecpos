@@ -191,7 +191,7 @@ export function ReservationsView({
       rows.push({
         id: t.id,
         title: `M${t.number}`,
-        subtitle: `${t.capacity} oseb · ${t.area}`,
+        subtitle: `${t.capacity} ${pluralPeople(t.capacity)} · ${t.area}`,
       });
     }
     return rows;
@@ -666,7 +666,7 @@ export function ReservationsView({
                               <button
                                 key={r.id}
                                 type="button"
-                                aria-label={`${r.guestName}, ${r.partySize} oseb, ${formatHHMM(r.time)}, miza ${row.title}, ${pill.label}`}
+                                aria-label={`${r.guestName}, ${r.partySize} ${pluralPeople(r.partySize)}, ${formatHHMM(r.time)}, miza ${row.title}, ${pill.label}`}
                                 onClick={() => {
                                   setConfirmAction(null);
                                   setDrawerResId(r.id);
@@ -828,7 +828,7 @@ export function ReservationsView({
               <dl className="space-y-3 text-[14px]">
                 <div className="flex justify-between gap-4">
                   <dt className="text-[#63635D]">Skupina</dt>
-                  <dd className="font-semibold text-[#282824]">{drawerRes.partySize} oseb</dd>
+                  <dd className="font-semibold text-[#282824]">{drawerRes.partySize} {pluralPeople(drawerRes.partySize)}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
                   <dt className="text-[#63635D]">Datum</dt>
@@ -1017,7 +1017,7 @@ export function ReservationsView({
           onSaveReservation(r);
           setDialogOpen(false);
           onShowToast(
-            `Rezervirano: ${r.guestName}, ${r.partySize} oseb, ${formatDateShort(r.date)} ob ${formatHHMM(r.time)}.`,
+            `Rezervirano: ${r.guestName}, ${r.partySize} ${pluralPeople(r.partySize)}, ${formatDateShort(r.date)} ob ${formatHHMM(r.time)}.`,
             'success'
           );
         }}

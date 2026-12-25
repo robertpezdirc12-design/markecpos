@@ -1,4 +1,5 @@
 import type { Order } from '../types';
+import { pluralArticles } from './plural';
 
 export type CloseOrderGuard =
   | { ok: true }
@@ -24,7 +25,7 @@ export function canCloseOrder(order: Order): CloseOrderGuard {
   if (unsent.length > 0) {
     return {
       ok: false,
-      message: `Plačilo zavrnjeno: ${unsent.length} artiklov še ni poslano v kuhinjo. Najprej pošljite vse artikle.`,
+      message: `Plačilo zavrnjeno: ${unsent.length} ${pluralArticles(unsent.length)} še ni poslano v kuhinjo. Najprej pošljite vse artikle.`,
     };
   }
 

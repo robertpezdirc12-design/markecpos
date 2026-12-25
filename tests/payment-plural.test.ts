@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { cashShortfallMessage } from '../src/lib/paymentMessages';
-import { pluralGuests, pluralPeople } from '../src/lib/plural';
+import {
+  pluralArticles,
+  pluralGuests,
+  pluralPeople,
+  pluralTables,
+} from '../src/lib/plural';
 
 describe('cash shortfall message', () => {
   it('shows the missing amount when cash is too low', () => {
@@ -23,16 +28,30 @@ describe('plural forms', () => {
   it('uses correct guest forms', () => {
     expect(pluralGuests(1)).toBe('gost');
     expect(pluralGuests(2)).toBe('gosta');
-    expect(pluralGuests(3)).toBe('gosti');
-    expect(pluralGuests(4)).toBe('gosti');
+    expect(pluralGuests(3)).toBe('gostje');
+    expect(pluralGuests(4)).toBe('gostje');
     expect(pluralGuests(5)).toBe('gostov');
   });
 
-  it('uses correct person forms', () => {
+  it('uses correct person and table forms', () => {
     expect(pluralPeople(1)).toBe('oseba');
     expect(pluralPeople(2)).toBe('osebi');
     expect(pluralPeople(3)).toBe('osebe');
     expect(pluralPeople(4)).toBe('osebe');
     expect(pluralPeople(5)).toBe('oseb');
+
+    expect(pluralTables(1)).toBe('miza');
+    expect(pluralTables(2)).toBe('mize');
+    expect(pluralTables(3)).toBe('mize');
+    expect(pluralTables(4)).toBe('mize');
+    expect(pluralTables(5)).toBe('miz');
+  });
+
+  it('uses correct article forms', () => {
+    expect(pluralArticles(1)).toBe('artikel');
+    expect(pluralArticles(2)).toBe('artikla');
+    expect(pluralArticles(3)).toBe('artikla');
+    expect(pluralArticles(4)).toBe('artikla');
+    expect(pluralArticles(5)).toBe('artiklov');
   });
 });

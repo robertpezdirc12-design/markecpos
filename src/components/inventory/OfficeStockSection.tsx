@@ -11,6 +11,7 @@ import {
 import { MenuItem, StockChange } from '../../types';
 import { formatStockQty, roundStockQty } from '../../lib/stock';
 import { formatCents } from '../../lib/totals';
+import { pluralArticles } from '../../lib/plural';
 import {
   InventorySheet,
   InventorySheetLine,
@@ -171,7 +172,7 @@ export function OfficeStockSection({
     };
     persistSheets([sheet, ...sheets]);
     setActiveSheetId(sheet.id);
-    onShowToast(`Ustvarjen inventurni list ${sheetNumber} (${lines.length} artiklov).`, 'success');
+    onShowToast(`Ustvarjen inventurni list ${sheetNumber} (${lines.length} ${pluralArticles(lines.length)}).`, 'success');
   };
 
   const activeSheet = useMemo(
@@ -221,7 +222,7 @@ export function OfficeStockSection({
       sheets.map((s) => (s.id === sheet.id ? { ...s, status: 'posted', postedAt } : s))
     );
     onShowToast(
-      `Inventurni list ${sheet.sheetNumber} razknjižen (${changes.length} artiklov posodobljenih).`,
+      `Inventurni list ${sheet.sheetNumber} razknjižen (${changes.length} ${pluralArticles(changes.length)} posodobljenih).`,
       'success'
     );
   };

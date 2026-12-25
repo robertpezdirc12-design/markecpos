@@ -37,6 +37,7 @@ import {
 } from '../../lib/stock';
 import { stationMeta } from '../../lib/stations';
 import { formatCents } from '../../lib/totals';
+import { pluralArticles } from '../../lib/plural';
 import { dateKey, formatClock } from '../../lib/time';
 import {
   exportDeliveryNotesCSV,
@@ -393,7 +394,7 @@ export function InventoryView({
     }));
     onApplyStockChanges(changes);
     setFillParOpen(false);
-    onShowToast(`Dopolnjeno ${changes.length} artiklov do ciljne zaloge.`, 'success');
+    onShowToast(`Dopolnjeno ${changes.length} ${pluralArticles(changes.length)} do ciljne zaloge.`, 'success');
   };
 
   const handleCopyPoText = async () => {
@@ -516,7 +517,7 @@ export function InventoryView({
         <div className="mt-4 rounded-lg border border-[#3D580B]/30 bg-[#EDF3E4] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="text-[13px] text-[#282824]">
             <strong className="font-semibold text-[#3D580B]">
-              Na voljo je {missingCatalogItemsCount} novih artiklov in surovin:
+              Na voljo je {missingCatalogItemsCount} {pluralArticles(missingCatalogItemsCount)} in surovin:
             </strong>{' '}
             celoten slovenski in hrvaški katalog pijač, hrane ter normativov še ni uvožen v ta oblačni delovni prostor.
           </div>
@@ -525,14 +526,14 @@ export function InventoryView({
             onClick={() => {
               const res = onImportCatalogDefaults();
               onShowToast(
-                `Dodanih ${res.addedItems} artiklov in surovin brez prepisovanja obstoječih.`,
+                `Dodanih ${res.addedItems} ${pluralArticles(res.addedItems)} in surovin brez prepisovanja obstoječih.`,
                 'success'
               );
             }}
             className="h-10 px-4 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] transition-colors inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
           >
             <Sparkles className="w-4 h-4" />
-            Uvozi vseh {missingCatalogItemsCount} artiklov
+            Uvozi vseh {missingCatalogItemsCount} {pluralArticles(missingCatalogItemsCount)}
           </button>
         </div>
       )}
@@ -1558,7 +1559,7 @@ export function InventoryView({
         </div>
         <div className="p-5 overflow-y-auto space-y-3">
           <p className="text-[13px] text-[#63635D]">
-            Dopolnili boste {itemsToFill.length} artiklov ({currentScopeMeta.label}) na ciljno raven zaloge:
+            Dopolnili boste {itemsToFill.length} {pluralArticles(itemsToFill.length)} ({currentScopeMeta.label}) na ciljno raven zaloge:
           </p>
           <ul className="divide-y divide-[#DEDFD8] border border-[#DEDFD8] rounded-lg">
             {itemsToFill.map(({ item, add }) => (
