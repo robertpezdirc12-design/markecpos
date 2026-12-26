@@ -39,6 +39,7 @@ import { canCloseOrder, type CloseOrderGuard } from './lib/orderClose';
 import { canViewNav } from './components/Navigation';
 import { getClockedInOperatorIds } from './lib/operatorAuth';
 import { Toast, ToastMessage } from './components/Toast';
+import { OfflineBanner } from './components/OfflineBanner';
 
 const Landing = lazy(() =>
   import('./components/landing/Landing').then((m) => ({ default: m.Landing }))
@@ -1357,6 +1358,7 @@ export function App() {
         onCancel={() => setReportsPinOpen(false)}
       />
 
+      <OfflineBanner />
       <Toast toasts={toasts} onDismiss={removeToast} />
     </div>
   );

@@ -23,3 +23,10 @@ export function pluralArticles(count: number): string {
   if (count <= 4) return 'artikla';
   return 'artiklov';
 }
+
+export function pluralChanges(count: number): string {
+  if (count === 1) return 'sprememba';
+  if (count === 2) return 'spremembi';
+  if (count <= 4) return 'spremembe';
+  return 'sprememb';
+}

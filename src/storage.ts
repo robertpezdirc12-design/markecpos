@@ -11,12 +11,14 @@ import {
   ensureWorkspaceExists,
   resetWorkspaceInCloud,
   saveConfigDoc,
+  subscribeServerSync,
   subscribeWorkspace,
   deleteWorkspaceDoc,
   upsertWorkspaceBatch,
   upsertWorkspaceDoc,
   type WorkspaceSeedData,
 } from './cloudSync';
+import { markServerSynced } from './lib/syncMonitor';
 import {
   RestaurantSettings,
   Operator,
@@ -1589,6 +1591,7 @@ export function useStorage() {
   // Spremljanje Googlove prijave in sprotne sinhronizacije v oblaku
   useEffect(() => {
     let unsubWorkspace: (() => void) | null = null;
+    let unsubServerSync: (() => void) | null = null;
     let cancelled = false;
 
     void consumeRedirectSignIn();
@@ -1693,6 +1696,9 @@ export function useStorage() {
           (err) => syncCloudError(err)
         );
         setCloudStatus('synced');
+
+        // Poročanje stanja vrste zapisov: ob potrditvi strežnika počisti števec.
+        unsubServerSync = subscribeServerSync(() => markServerSynced());
       } catch (err) {
         if (!cancelled) syncCloudError(err);
       }
@@ -1702,6 +1708,7 @@ export function useStorage() {
       cancelled = true;
       unsubAuth();
       if (unsubWorkspace) unsubWorkspace();
+      if (unsubServerSync) unsubServerSync();
     };
   }, [syncCloudError]);
 

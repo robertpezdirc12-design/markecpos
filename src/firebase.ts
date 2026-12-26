@@ -9,13 +9,32 @@ import {
   onAuthStateChanged,
   type User,
 } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  doc,
+  getDocFromServer,
+} from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
 export const auth = getAuth(app);
 auth.languageCode = 'sl';
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+
+// Trajni predpomnilnik (IndexedDB) vključi vrsto zapisov (outbox): pisanja med
+// izpadom povezave se shranijo lokalno in se samodejno pošljejo, ko povezava
+// ponovno zaživi. Brez IndexedDB (testno okolje) uporabimo privzeti pomnilniški
+// predpomnilnik, da init ne odpove.
+export const db =
+  typeof indexedDB !== 'undefined'
+    ? initializeFirestore(
+        app,
+        { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) },
+        firebaseConfig.firestoreDatabaseId
+      )
+    : getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

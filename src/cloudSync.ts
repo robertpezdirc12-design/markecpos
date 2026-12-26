@@ -6,6 +6,7 @@ import {
   getDocs,
   limit,
   onSnapshot,
+  onSnapshotsInSync,
   query,
   serverTimestamp,
   setDoc,
@@ -14,6 +15,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { noteCloudWriteFailed, noteCloudWriteStarted } from './lib/syncMonitor';
 import type {
   AttendanceRecord,
   WorkTimeEntry,
@@ -142,6 +144,7 @@ export async function seedWorkspaceData(
   data: WorkspaceSeedData
 ): Promise<void> {
   const rootPath = `workspaces/${uid}`;
+  noteCloudWriteStarted();
   try {
     const rootSnap = await getDoc(workspaceDocRef(uid));
     const restaurantName = (data.settings.name || 'Bistro Lipa').slice(0, 120);
@@ -262,6 +265,7 @@ export async function seedWorkspaceData(
       await batch.commit();
     }
   } catch (err) {
+    noteCloudWriteFailed();
     handleFirestoreError(err, OperationType.WRITE, rootPath);
   }
 }
@@ -291,6 +295,7 @@ export async function saveConfigDoc(
   value: RestaurantSettings | unknown[]
 ): Promise<void> {
   const path = `workspaces/${uid}/config/${kind}`;
+  noteCloudWriteStarted();
   try {
     const payload =
       kind === 'settings'
@@ -308,6 +313,7 @@ export async function saveConfigDoc(
           };
     await setDoc(configDocRef(uid, kind), payload);
   } catch (err) {
+    noteCloudWriteFailed();
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
@@ -320,6 +326,7 @@ export async function upsertWorkspaceDoc<T extends { id: string }>(
 ): Promise<void> {
   const docId = sanitizeDocId(item.id);
   const path = `workspaces/${uid}/${colName}/${docId}`;
+  noteCloudWriteStarted();
   try {
     await setDoc(doc(db, path), {
       ...stripUndefined(item as unknown as Record<string, unknown>),
@@ -328,6 +335,7 @@ export async function upsertWorkspaceDoc<T extends { id: string }>(
       updatedAt: serverTimestamp(),
     });
   } catch (err) {
+    noteCloudWriteFailed();
     handleFirestoreError(err, OperationType.WRITE, path);
   }
 }
@@ -340,6 +348,7 @@ export async function upsertWorkspaceBatch<T extends { id: string }>(
 ): Promise<void> {
   if (items.length === 0) return;
   const colPath = `workspaces/${uid}/${colName}`;
+  noteCloudWriteStarted();
   try {
     const CHUNK = 350;
     for (let i = 0; i < items.length; i += CHUNK) {
@@ -356,6 +365,7 @@ export async function upsertWorkspaceBatch<T extends { id: string }>(
       await batch.commit();
     }
   } catch (err) {
+    noteCloudWriteFailed();
     handleFirestoreError(err, OperationType.WRITE, colPath);
   }
 }
@@ -368,9 +378,11 @@ export async function deleteWorkspaceDoc(
 ): Promise<void> {
   const docId = sanitizeDocId(id);
   const path = `workspaces/${uid}/${colName}/${docId}`;
+  noteCloudWriteStarted();
   try {
     await deleteDoc(doc(db, path));
   } catch (err) {
+    noteCloudWriteFailed();
     handleFirestoreError(err, OperationType.DELETE, path);
   }
 }
@@ -410,6 +422,7 @@ export async function resetWorkspaceInCloud(
     }
     await seedWorkspaceData(uid, seed);
   } catch (err) {
+    noteCloudWriteFailed();
     handleFirestoreError(err, OperationType.WRITE, `workspaces/${uid}`);
   }
 }
@@ -544,4 +557,9 @@ export function subscribeWorkspace(
   return () => {
     for (const u of unsubs) u();
   };
+}
+
+/** Pokliče onSynced vsakič, ko so vsi lokalni zapiri potrjeni s strani strežnika. */
+export function subscribeServerSync(onSynced: () => void): Unsubscribe {
+  return onSnapshotsInSync(db, () => onSynced());
 }
