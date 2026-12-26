@@ -6,6 +6,7 @@ import {
   buildFiscalQrPayload,
   FISCAL_COUNTRY_PRESETS,
   getFiscalCountry,
+  getFiscalReceiptPresentation,
   resolveOrderPaymentCode,
 } from '../lib/fiscal';
 import { requestFiscalXmlPreview } from '../lib/fiscalClient';
@@ -108,6 +109,23 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
       totalDueCents: order.totalDueCents,
     });
   const paymentCode = order.paymentCode || resolveOrderPaymentCode(order);
+  const receiptPresentation = getFiscalReceiptPresentation(order);
+  const isPrintableFinal =
+    receiptPresentation === 'final' || receiptPresentation === 'not_required';
+  const receiptTitle = isPrintableFinal
+    ? 'Predogled računa'
+    : receiptPresentation === 'failed'
+      ? 'Napaka pri fiskalizaciji'
+      : receiptPresentation === 'demo'
+        ? 'Demo predogled računa'
+        : 'Predodpis računa';
+  const printLabel = isPrintableFinal ? 'Natisni račun' : 'Natisni predodpis';
+  const printNotice =
+    receiptPresentation === 'failed'
+      ? 'NAPAKI PRI FISKALIZACIJI · NE KONČNO DAVČNO RAČUN'
+      : receiptPresentation === 'demo'
+        ? 'DEMO PREDOGLED · NI KONČNO DAVČNO RAČUN'
+        : 'PREDODPIS – NI KONČNI DAVČNI RAČUN · EOR ŠE NI BILO IZDELAN';
 
   // A4 invoice per-line net/VAT/gross breakdown (prices are VAT-inclusive)
   const menuMap = new Map((menuItems || []).map((m) => [m.id, m]));
@@ -137,7 +155,7 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
         <div className="px-4 py-3 border-b border-[#DEDFD8] flex items-center justify-between no-print bg-[#F7F6F3]">
           <div className="flex items-center gap-2">
             <h3 className="font-semibold text-[16px] text-[#282824]">
-              {isCreditNote ? 'Storno račun / dobropis' : 'Predogled računa'}
+              {isCreditNote ? 'Storno račun / dobropis' : receiptTitle}
             </h3>
             <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[#EDF3E4] text-[#3D580B]">
               {preset.shortLabel}
@@ -202,7 +220,7 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
               className="h-[36px] px-3 rounded-md bg-[#282824] text-white text-[13px] font-medium flex items-center gap-1.5 hover:bg-black transition-colors"
             >
               <Printer className="w-4 h-4" />
-              Natisni
+              {printLabel}
             </button>
             <button
               onClick={onClose}
@@ -217,6 +235,11 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
         {/* Receipt Content Body */}
         {isA4 ? (
           <div className="p-8 overflow-y-auto font-sans tabular-nums text-[#282824] flex flex-col gap-5 print-root print-a4 text-[12px]">
+            {!isPrintableFinal && (
+              <div className="print-only mb-3 rounded border-2 border-[#825400] bg-[#FFF2D1] px-3 py-2 text-center text-[12px] font-bold text-[#5A3A00]">
+                {printNotice}
+              </div>
+            )}
             {/* Issuer / title */}
             <div className="flex items-start justify-between gap-6 border-b-2 border-[#282824] pb-4">
               <div className="flex flex-col gap-0.5">
@@ -449,6 +472,11 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
             settings.printerPaperWidth === '58mm' ? 'print-58mm text-[12px]' : 'text-[13px]'
           }`}
         >
+          {!isPrintableFinal && (
+            <div className="print-only rounded border-2 border-[#825400] bg-[#FFF2D1] px-3 py-2 text-center text-[12px] font-bold text-[#5A3A00]">
+              {printNotice}
+            </div>
+          )}
           {/* Header */}
           <div className="text-center flex flex-col gap-1 border-b border-dashed border-[#DEDFD8] pb-4">
             {settings.receiptHeader && (
