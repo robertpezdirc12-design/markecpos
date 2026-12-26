@@ -125,7 +125,7 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
       ? 'NAPAKI PRI FISKALIZACIJI · NE KONČNO DAVČNO RAČUN'
       : receiptPresentation === 'demo'
         ? 'DEMO PREDOGLED · NI KONČNO DAVČNO RAČUN'
-        : 'PREODPIS · NI KONČNO DAVČNO RAČUN · EOR ŠE NI BILO IZDELAN';
+        : 'PREDODPIS – NI KONČNI DAVČNI RAČUN · EOR ŠE NI BILO IZDELAN';
 
   // A4 invoice per-line net/VAT/gross breakdown (prices are VAT-inclusive)
   const menuMap = new Map((menuItems || []).map((m) => [m.id, m]));

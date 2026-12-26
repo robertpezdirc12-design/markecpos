@@ -122,8 +122,8 @@ describe("ReceiptModal – fiskalno stanje", () => {
       screen.getByRole("button", { name: /Natisni predodpis/i }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/PREODPIS · NI KONČNO DAVČNO RAČUN/i),
-    ).toBeInTheDocument();
+          screen.getByText(/PREDODPIS – NI KONČNI DAVČNI RAČUN/i),
+        ).toBeInTheDocument();
   });
 
   it("pri failed pokaže napako in predodpis", () => {
@@ -172,7 +172,7 @@ describe("ReceiptModal – fiskalno stanje", () => {
       screen.getByRole("button", { name: /Natisni račun/i }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/PREODPIS · NI KONČNO DAVČNO RAČUN/i),
+      screen.queryByText(/PREDODPIS – NI KONČNI DAVČNI RAČUN/i),
     ).not.toBeInTheDocument();
   });
 
@@ -221,7 +221,7 @@ describe("ReceiptModal – fiskalno stanje", () => {
       screen.getByRole("button", { name: /Natisni račun/i }),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText(/PREODPIS · NI KONČNO DAVČNO RAČUN/i),
+      screen.queryByText(/PREDODPIS – NI KONČNI DAVČNI RAČUN/i),
     ).not.toBeInTheDocument();
   });
 });
