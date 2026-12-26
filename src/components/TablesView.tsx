@@ -140,9 +140,13 @@ export function TablesView({
       activeOperator.name
     );
     if (!plan) {
-      setReleasingTable(null);
-      return;
-    }
+          setReleasingTable(null);
+          onShowToast(
+            'Sprostitev ni mogoča: aktivno naročilo ne ustreza mizi. Preverite stanje mize.',
+            'error'
+          );
+          return;
+        }
     onUpdateTable(plan.table);
     if (plan.order) onUpdateOrder(plan.order);
     setReleasingTable(null);

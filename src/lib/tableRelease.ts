@@ -27,10 +27,28 @@ export function planTableRelease(
     seatedAt: null,
   };
 
+  if (!activeOrder) {
+    // A table with no linked order can be released as stale.
+    // A table with a currentOrderId but no passed order is inconsistent:
+    // do not guess and detach some other order.
+    if (table.currentOrderId === null) {
+      return { table: releasedTable, order: null, hadActiveOrder: false };
+    }
+    return null;
+  }
+
+  // The table's currentOrderId is authoritative. If the passed order is a
+  // different order on the same table number (e.g. after a move or a stale
+  // view), refuse the release instead of detaching the wrong order.
   if (
-    !activeOrder ||
+    activeOrder.id !== table.currentOrderId ||
+    activeOrder.tableNumber !== table.number
+  ) {
+    return null;
+  }
+
+  if (
     activeOrder.type !== 'dine_in' ||
-    activeOrder.tableNumber !== table.number ||
     activeOrder.serviceStatus === 'closed' ||
     activeOrder.serviceStatus === 'canceled'
   ) {

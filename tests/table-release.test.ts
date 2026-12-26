@@ -51,11 +51,22 @@ describe('planTableRelease', () => {
     expect(planTableRelease(makeTable(), canceled, '2026-12-26T09:00:00.000Z', 'Ana')?.order).toBeNull();
   });
 
-  it('releases a stale seated table without an active order', () => {
-    const plan = planTableRelease(makeTable(), null, '2026-12-26T09:00:00.000Z', 'Ana');
+  it('releases a stale seated table without a linked order', () => {
+    const plan = planTableRelease(makeTable({ currentOrderId: null }), null, '2026-12-26T09:00:00.000Z', 'Ana');
     expect(plan?.table.status).toBe('available');
     expect(plan?.order).toBeNull();
     expect(plan?.hadActiveOrder).toBe(false);
+  });
+
+  it('refuses to release when the order id does not match the table currentOrderId', () => {
+    const table = makeTable({ id: 'table-1', number: 1, currentOrderId: 'order-2' });
+    const wrongOrder = makeOrder({ id: 'order-1', orderNumber: 'RAC-0001', tableNumber: 1, serviceStatus: 'served' });
+
+    expect(planTableRelease(table, wrongOrder, '2026-12-26T09:00:00.000Z', 'Ana')).toBeNull();
+  });
+
+  it('refuses to release a linked table when the passed order is missing', () => {
+    expect(planTableRelease(makeTable(), null, '2026-12-26T09:00:00.000Z', 'Ana')).toBeNull();
   });
 
   it('does nothing for an available or cleaning table', () => {
