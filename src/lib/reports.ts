@@ -6,6 +6,7 @@ import {
   Shift,
 } from '../types';
 import { addDaysKey, dateKey, daysSince2025, formatDateShort } from './time';
+import { formatCents } from './totals';
 import { loadArticleMetaMap } from './articleMetaStore';
 
 export interface HourlyBucket {
@@ -182,6 +183,33 @@ export function closedNonFiscalOrdersInRange(
     const dk = orderBusinessDateKey(o);
     return dk >= fromKey && dk <= toKey;
   });
+}
+
+export function paidUnclosedOrdersInRange(
+  allOrders: Order[],
+  fromKey: string,
+  toKey: string
+): Order[] {
+  return allOrders.filter((o) => {
+    if (o.serviceStatus === 'closed' || o.serviceStatus === 'canceled') return false;
+    if (o.amountPaidCents <= 0) return false;
+    const dk = orderBusinessDateKey(o);
+    return dk >= fromKey && dk <= toKey;
+  });
+}
+
+export function paidUnclosedNotice(count: number, amountCents: number): string {
+  const amount = formatCents(amountCents);
+  if (count === 1) {
+    return `V tem obdobju je še 1 odprt račun z zabeleženim plačilom (${amount}) — poročilo ga upošteva šele ob zaključku.`;
+  }
+  if (count === 2) {
+    return `V tem obdobju sta še 2 odprta računa z zabeleženim plačilom (${amount}) — poročilo ju upošteva šele ob zaključku.`;
+  }
+  if (count <= 4) {
+    return `V tem obdobju so še ${count} odprta računa z zabeleženim plačilom (${amount}) — poročilo jih upošteva šele ob zaključku.`;
+  }
+  return `V tem obdobju je še ${count} odprtih računov z zabeleženim plačilom (${amount}) — poročilo jih upošteva šele ob zaključku.`;
 }
 
 export function computePeriodReport(

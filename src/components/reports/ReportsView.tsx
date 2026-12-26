@@ -22,6 +22,8 @@ import {
   generateOperatorReportCSV,
   generateReportCSV,
   orderBusinessDateKey,
+  paidUnclosedNotice,
+  paidUnclosedOrdersInRange,
   percentDelta,
 } from '../../lib/reports';
 import { addDaysKey, dateKey, formatDateShort, formatHourLabel, formatMonthDay } from '../../lib/time';
@@ -179,6 +181,16 @@ export function ReportsView({
           o.lines.some((l) => !l.voided)
       ),
     [orders]
+  );
+
+  const paidUnclosed = useMemo(
+    () => paidUnclosedOrdersInRange(allOrders, fromKey, toKey),
+    [allOrders, fromKey, toKey]
+  );
+
+  const paidUnclosedCents = useMemo(
+    () => paidUnclosed.reduce((sum, o) => sum + o.amountPaidCents, 0),
+    [paidUnclosed]
   );
 
   const operatorRows = useMemo(
@@ -384,6 +396,16 @@ export function ReportsView({
       <p className="mt-3 text-[13px] text-[#63635D]">
         {formatDateShort(fromKey)} – {formatDateShort(toKey)} · {current.checks} zaključenih računov · primerjava {prevLabel}
       </p>
+
+      {paidUnclosed.length > 0 && (
+        <div
+          role="note"
+          data-testid="paid-unclosed-notice"
+          className="mt-3 rounded-lg border border-[#825400]/30 bg-[#FFF2D1] px-3.5 py-2.5 text-[13px] leading-snug text-[#825400]"
+        >
+          {paidUnclosedNotice(paidUnclosed.length, paidUnclosedCents)}
+        </div>
+      )}
 
       {/* 8 KPI cards */}
       <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-3">
