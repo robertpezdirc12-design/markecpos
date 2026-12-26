@@ -233,6 +233,31 @@ export function isOrderFiscalLocked(order: Order): boolean {
   return false;
 }
 
+export type FiscalReceiptPresentation =
+  | 'final'
+  | 'provisional'
+  | 'failed'
+  | 'demo'
+  | 'not_required';
+
+/**
+ * Določi, ali je račun končni davčni račun ali le predodpis/demo.
+ * Končni račun velja le, če je fiskaliziran v živo in ima EOR.
+ */
+export function getFiscalReceiptPresentation(order: Order): FiscalReceiptPresentation {
+  if (order.fiscalStatus === 'not_required') return 'not_required';
+  if (order.fiscalStatus === 'failed') return 'failed';
+  if (order.fiscalStatus === 'pending_sync') return 'provisional';
+  if (order.fiscalMode === 'offline_queued') return 'provisional';
+
+  const isLive =
+    order.fiscalMode === 'live' || (order.fiscalMode == null && Boolean(order.eor));
+  if (order.fiscalStatus === 'fiscalized' && order.eor && isLive) return 'final';
+  if (order.fiscalMode === 'demo') return 'demo';
+
+  return 'provisional';
+}
+
 /**
  * Ustvari vezan storno račun / dobropis z negativnimi zneski brez spreminjanja
  * ali brisanja izvornega potrjenega računa.
