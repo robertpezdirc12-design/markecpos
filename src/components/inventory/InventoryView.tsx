@@ -39,6 +39,7 @@ import { stationMeta } from '../../lib/stations';
 import { formatCents } from '../../lib/totals';
 import { pluralArticles } from '../../lib/plural';
 import { dateKey, formatClock } from '../../lib/time';
+import { unitsSoldOn } from '../../lib/stockSales';
 import {
   exportDeliveryNotesCSV,
   exportStockLogCSV,
@@ -281,11 +282,7 @@ export function InventoryView({
         estimatedValueCents += Math.round(cost * it.stockOnHand);
       }
     }
-    const unitsSoldToday = roundStockQty(
-      scopedStockLog
-        .filter((l) => l.reason === 'sale' && dateKey(new Date(l.timestamp)) === todayKey)
-        .reduce((s, l) => s + Math.abs(l.change), 0)
-    );
+    const unitsSoldToday = unitsSoldOn(scopedStockLog, todayKey);
     return {
       tracked: scopedTrackedItems.length,
       low,
