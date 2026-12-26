@@ -13,11 +13,13 @@ import {
   AlertCircle,
   CalendarClock,
   Merge,
+  LogOut,
 } from 'lucide-react';
 import { formatCents, formatTime, recalculateOrderTotals } from '../storage';
 import { dateKey, formatHHMM, parseHHMM } from '../lib/time';
 import { SeatPartyDialog } from './reservations/SeatPartyDialog';
 import { pluralGuests, pluralPeople, pluralTables } from '../lib/plural';
+import { planTableRelease } from '../lib/tableRelease';
 
 interface TablesViewProps {
   tables: RestaurantTable[];
@@ -56,6 +58,7 @@ export function TablesView({
 
   // Modals state
   const [seatingTable, setSeatingTable] = useState<RestaurantTable | null>(null);
+  const [releasingTable, setReleasingTable] = useState<RestaurantTable | null>(null);
 
   const [transferringTable, setTransferringTable] = useState<RestaurantTable | null>(null);
   const [targetTableNumber, setTargetTableNumber] = useState<number | null>(null);
@@ -120,6 +123,39 @@ export function TablesView({
     };
     onUpdateTable(updated);
     onShowToast(`Miza ${table.number} je označena kot čista in prosta`, 'success');
+  };
+
+  // Action: Release a seated table without closing its order
+  const handleOpenReleaseModal = (table: RestaurantTable) => {
+    setReleasingTable(table);
+  };
+
+  const handleConfirmRelease = () => {
+    if (!releasingTable) return;
+    const activeOrder = tableOrderMap.get(releasingTable.number) ?? null;
+    const plan = planTableRelease(
+      releasingTable,
+      activeOrder,
+      new Date().toISOString(),
+      activeOperator.name
+    );
+    if (!plan) {
+          setReleasingTable(null);
+          onShowToast(
+            'Sprostitev ni mogoča: aktivno naročilo ne ustreza mizi. Preverite stanje mize.',
+            'error'
+          );
+          return;
+        }
+    onUpdateTable(plan.table);
+    if (plan.order) onUpdateOrder(plan.order);
+    setReleasingTable(null);
+    onShowToast(
+      plan.hadActiveOrder
+        ? `Miza ${releasingTable.number} sprosti, naročilo ${plan.order?.orderNumber ?? ''} ostane odprto.`
+        : `Miza ${releasingTable.number} je sprosti.`,
+      'success'
+    );
   };
 
   // Action: Transfer Table
@@ -583,6 +619,14 @@ export function TablesView({
                                 )}
 
                                 <button
+                                  onClick={() => handleOpenReleaseModal(table)}
+                                  className="h-[38px] px-2.5 rounded-md border border-[#DEDFD8] bg-white text-[12px] font-medium text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1"
+                                  title="Sprosti mizo, naročilo ostane odprto"
+                                >
+                                  <LogOut className="w-3.5 h-3.5" />
+                                  Sprosti
+                                </button>
+                                <button
                                   onClick={() => handleOpenTransferModal(table)}
                                   className="h-[38px] px-2.5 rounded-md border border-[#DEDFD8] bg-white text-[12px] font-medium text-[#282824] hover:bg-[#F7F6F3]"
                                   title="Prestavi naročilo na prosto mizo"
@@ -675,12 +719,22 @@ export function TablesView({
                         </button>
                       )}
                       {table.status === 'seated' && activeOrder && (
-                        <button
-                          onClick={() => onOpenOrderInRegister(activeOrder)}
-                          className="h-[32px] px-3 rounded bg-[#3D580B] text-white text-[12px] font-semibold hover:bg-[#314609]"
-                        >
-                          Odpri račun
-                        </button>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => onOpenOrderInRegister(activeOrder)}
+                            className="h-[32px] px-3 rounded bg-[#3D580B] text-white text-[12px] font-semibold hover:bg-[#314609]"
+                          >
+                            Odpri račun
+                          </button>
+                          <button
+                            onClick={() => handleOpenReleaseModal(table)}
+                            className="h-[32px] px-2 rounded border border-[#DEDFD8] bg-white text-[12px] font-medium text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1"
+                            title="Sprosti mizo, naročilo ostane odprto"
+                          >
+                            <LogOut className="w-3 h-3" />
+                            Sprosti
+                          </button>
+                        </div>
                       )}
                       {table.status === 'needs_cleaning' && (
                         <button
@@ -839,6 +893,45 @@ export function TablesView({
                 className="h-[40px] px-5 rounded bg-[#3D580B] disabled:opacity-50 text-white text-[14px] font-semibold hover:bg-[#314609]"
               >
                 Združi mizi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Release Table Modal */}
+      {releasingTable && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-sm p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
+              <h3 className="font-semibold text-[17px] text-[#282824]">
+                Sprosti mizo {releasingTable.number}
+              </h3>
+              <button
+                onClick={() => setReleasingTable(null)}
+                className="text-[#63635D] hover:text-[#282824]"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[13px] text-[#63635D]">
+              Miza bo sprosti in postane prosta.{' '}
+              {tableOrderMap.get(releasingTable.number)
+                ? `Naročilo ${tableOrderMap.get(releasingTable.number)?.orderNumber} pa ostane odprto brez mize; račun ne bo zaključen.`
+                : ''}{' '}
+              Nadaljuj?
+            </p>
+            <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
+              <button
+                onClick={() => setReleasingTable(null)}
+                className="h-[40px] px-4 rounded border border-[#DEDFD8] text-[14px]"
+              >
+                Prekliči
+              </button>
+              <button
+                onClick={handleConfirmRelease}
+                className="h-[40px] px-5 rounded bg-[#3D580B] text-white text-[14px] font-semibold hover:bg-[#314609]"
+              >
+                Sprosti mizo
               </button>
             </div>
           </div>
