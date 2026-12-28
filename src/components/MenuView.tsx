@@ -1007,7 +1007,7 @@ export function MenuView({
                 ))}
                               </div>
                               {filteredItems.length > 0 && (
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 py-2 border-t border-[#DEDFD8] bg-white">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1 py-2 border-t border-[#DEDFD8] bg-white shrink-0">
                                   <div className="text-[12px] text-[#63635D]">
                                     Prikazano {menuStart}–{menuEnd} od {filteredItems.length}
                                   </div>
@@ -1037,7 +1037,7 @@ export function MenuView({
                                               </>
                                             ) : (
             /* Table */
-                        <div className="bg-white rounded-lg border border-[#DEDFD8] overflow-hidden flex flex-col">
+                        <div className="bg-white rounded-lg border border-[#DEDFD8] overflow-hidden flex flex-col shrink-0">
                           <div className="md:hidden p-2 space-y-2">
                             {menuPagedItems.map((item) => {
                               const catName =
@@ -1104,7 +1104,9 @@ export function MenuView({
                       <th className="p-3">DDV</th>
                       <th className="p-3 text-center">Dodatki</th>
                       <th className="p-3">Razpoložljivost</th>
-                      <th className="p-3 text-right">Dejanja</th>
+                      <th className="p-3 text-right sticky right-0 bg-[#F7F6F3] z-10 border-l border-[#DEDFD8]">
+                        Dejanja
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#DEDFD8]">
@@ -1210,7 +1212,7 @@ export function MenuView({
                           </td>
 
                           {/* Edit / Archive actions */}
-                          <td className="p-3 text-right">
+                          <td className="p-3 text-right sticky right-0 bg-white z-10 border-l border-[#DEDFD8]">
                             <div className="flex items-center justify-end gap-1">
                               <button
                                 onClick={() => handleOpenItemForm(item)}
