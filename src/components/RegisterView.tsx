@@ -1430,6 +1430,12 @@ export function RegisterView({
               </div>
             )}
 
+            {currentOrder.type === 'dine_in' && currentOrder.guestCount > 20 && (
+              <p aria-live="polite" className="text-[12px] font-medium text-[#B4462F]">
+                Največ 20 gostov na naročilu.
+              </p>
+            )}
+
             <button
               type="button"
               onClick={() => {
