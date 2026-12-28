@@ -1478,7 +1478,7 @@ export function OrdersView({
       </div>
 
       {/* Orders Data Table */}
-      <div className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] overflow-hidden flex flex-col">
+      <div className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] overflow-hidden flex flex-col shrink-0">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[14px] border-collapse">
             <thead>
@@ -1492,7 +1492,9 @@ export function OrdersView({
                 <th className="p-3.5">Status plačila</th>
                 <th className="p-3.5 text-right">Za plačilo</th>
                 <th className="p-3.5">Operater</th>
-                <th className="p-3.5 text-right">Dejanja</th>
+                <th className="p-3.5 text-right sticky right-0 bg-[#F7F6F3] z-10 border-l border-[#DEDFD8]">
+                  Dejanja
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#DEDFD8]">
@@ -1547,7 +1549,7 @@ export function OrdersView({
                       <td className="p-3.5 text-[13px] text-[#63635D]">
                         {order.operatorName}
                       </td>
-                      <td className="p-3.5 text-right">
+                      <td className="p-3.5 text-right sticky right-0 bg-white z-10 border-l border-[#DEDFD8]">
                         <div className="flex items-center justify-end gap-1.5">
                           {/* Open in Register (for active orders) */}
                           {order.serviceStatus !== 'closed' &&
@@ -1580,7 +1582,7 @@ export function OrdersView({
         </div>
 
         {/* Pagination Controls */}
-        <div className="p-3 border-t border-[#DEDFD8] bg-[#F7F6F3] flex items-center justify-between text-[13px] text-[#63635D]">
+        <div className="p-3 border-t border-[#DEDFD8] bg-[#F7F6F3] flex items-center justify-between gap-3 text-[13px] text-[#63635D] shrink-0">
           <span>
             Prikazano {filteredOrders.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}–
             {Math.min(currentPage * rowsPerPage, filteredOrders.length)} od{' '}
