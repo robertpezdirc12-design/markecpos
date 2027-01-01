@@ -29,9 +29,26 @@ export function formatDollarsWhole(cents: number): string {
   return `${roundedEur.toLocaleString('sl-SI')} €`;
 }
 
+/** Oblikuje število po slovenskih pravilih z decimalno vejico (npr. 9.5 -> "9,5"). */
+export function formatNumberSl(value: number): string {
+  if (!Number.isFinite(value)) return '0';
+  return String(value).replace('.', ',');
+}
+
+/** Oblikuje odstotek po slovenskih pravilih s presledkom in decimalno vejico (npr. 9.5 -> "9,5 %"). */
+export function formatPercentSl(value: number): string {
+  return `${formatNumberSl(value)} %`;
+}
+
+/** Oblikuje število na določeno število decimalk s slovensko vejico (npr. 8.5 -> "8,50"). */
+export function formatFixedSl(value: number, decimals = 2): string {
+  if (!Number.isFinite(value)) return (0).toFixed(decimals).replace('.', ',');
+  return value.toFixed(decimals).replace('.', ',');
+}
+
 export function computeLineDiscountCents(line: OrderLine): number {
   if (line.voided) return 0;
-  const lineTotal = line.unitPriceCentsSnapshot * line.quantity;
+  const lineTotal = Math.round(line.unitPriceCentsSnapshot * line.quantity);
   if (line.lineDiscountType === 'comp') {
     return lineTotal;
   }
@@ -67,7 +84,7 @@ export function recalculateOrderTotals(
   let lineDiscountCents = 0;
 
   const updatedLines = order.lines.map((line) => {
-    const lineTotalCents = line.unitPriceCentsSnapshot * line.quantity;
+    const lineTotalCents = Math.round(line.unitPriceCentsSnapshot * line.quantity);
     if (line.voided) {
       return {
         ...line,
@@ -228,24 +245,34 @@ export function formatFiscalReceiptNumber(
   return isHr ? `${numPart}/${premise}/${device}` : `${premise}-${device}-${numPart}`;
 }
 
-/** Varno razčleni slovenski ali angleški zapis zneska v EUR (npr. "12,50" ali "12.50") v cente. */
-export function parseEurToCents(raw: string): number {
-  const cleaned = raw.trim().replace(/€/g, '').replace(/\s+/g, '');
+/** Varno razčleni slovenski ali angleški decimalni zapis števila (npr. "9,5", "9.5", "1.234,56"). */
+export function parseDecimalSl(raw: string): number {
+  const cleaned = raw.trim().replace(/\s+/g, '');
   if (!cleaned) return NaN;
   let normalized: string;
   if (cleaned.includes(',') && cleaned.includes('.')) {
-    // 1.234,56 -> 1234.56
-    normalized = cleaned.replace(/\./g, '').replace(',', '.');
+    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+      normalized = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      normalized = cleaned.replace(/,/g, '');
+    }
   } else if (cleaned.includes(',')) {
     normalized = cleaned.replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
-    // 999.999 -> 999999 (decimalno vejica ni prisotna)
+  } else if (/^-?\d{1,3}(\.\d{3})+$/.test(cleaned)) {
     normalized = cleaned.replace(/\./g, '');
   } else {
     normalized = cleaned;
   }
+  if (!/^-?\d+(\.\d+)?$/.test(normalized)) return NaN;
   const num = Number(normalized);
+  return Number.isFinite(num) ? num : NaN;
+}
+
+/** Varno razčleni slovenski ali angleški zapis zneska v EUR (npr. "12,50" ali "12.50") v cente. */
+export function parseEurToCents(raw: string): number {
+  const cleaned = raw.trim().replace(/€/g, '').replace(/\s+/g, '');
+  if (!cleaned) return NaN;
+  const num = parseDecimalSl(cleaned);
   if (!Number.isFinite(num)) return NaN;
   return Math.round(num * 100);
 }
-

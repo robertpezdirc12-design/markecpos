@@ -332,6 +332,10 @@ export async function saveTenantCertificate(params: {
   token?: string | null;
 }): Promise<TenantCertMetadata> {
   const cleanBase64 = params.fileBase64.replace(/^data:[^;]+;base64,/, '').trim();
+  const maxBase64Len = Math.ceil((MAX_CERT_BYTES * 4) / 3) + 16;
+  if (cleanBase64.length > maxBase64Len) {
+    throw new Error('Datoteka potrdila je prevelika (največ 256 KB).');
+  }
   const p12Buffer = Buffer.from(cleanBase64, 'base64');
   const { cert, algorithm } = parseAndValidatePkcs12(p12Buffer, params.password);
   const metadata = buildMetadata(cert, params.country, params.fileName, algorithm);

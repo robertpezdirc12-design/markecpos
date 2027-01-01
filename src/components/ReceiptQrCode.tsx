@@ -17,8 +17,8 @@ export function ReceiptQrCode({ payload, size = 128, label }: ReceiptQrCodeProps
       return;
     }
     QRCode.toDataURL(payload, {
-      errorCorrectionLevel: 'M',
-      margin: 2,
+      errorCorrectionLevel: 'L',
+      margin: 3,
       width: size * 2,
       color: {
         dark: '#1C1C1A',

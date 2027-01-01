@@ -75,8 +75,8 @@ export function WorkTimeLedgerView({
     const nowYear = today.getFullYear();
     const set = new Set<number>([nowYear, nowYear - 1, nowYear + 1]);
     for (const e of entries) {
-      const y = Number(e.date.slice(0, 4));
-      if (Number.isFinite(y)) set.add(y);
+      const y = Number((e.date || '').slice(0, 4));
+      if (Number.isFinite(y) && y >= 2000 && y <= 2100) set.add(y);
     }
     return Array.from(set).sort((a, b) => b - a);
   }, [entries, today]);
@@ -105,10 +105,14 @@ export function WorkTimeLedgerView({
     return entries
       .filter((e) => {
         if (operatorFilter !== 'all' && e.operatorId !== operatorFilter) return false;
-        return Number(e.date.slice(0, 4)) === year;
+        return Number((e.date || '').slice(0, 4)) === year;
       })
       .slice()
-      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt));
+      .sort(
+        (a, b) =>
+          (b.date || '').localeCompare(a.date || '') ||
+          (b.createdAt || '').localeCompare(a.createdAt || '')
+      );
   }, [entries, operatorFilter, year]);
 
   const resetForm = () => {

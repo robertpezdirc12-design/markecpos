@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { LockKeyhole, ShieldCheck, X } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Operator } from '../types';
 import { findOperatorByPin } from '../lib/operatorAuth';
 
@@ -32,6 +33,7 @@ export function OperatorAccessModal({
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [shakeKey, setShakeKey] = useState(0);
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!open) return;
@@ -53,17 +55,7 @@ export function OperatorAccessModal({
       });
   }, [operators, activeOperatorIds]);
 
-  if (!open) return null;
-
-  const selected = operators.find((op) => op.id === selectedId) ?? null;
-
-  const selectOperator = (id: string) => {
-    setSelectedId(id);
-    setPin('');
-    setError('');
-  };
-
-  const submit = (value: string = pin) => {
+  const submitPin = (value: string = pin) => {
     if (!selectedId) {
       setError('Najprej izberi uporabnika.');
       return;
@@ -83,7 +75,7 @@ export function OperatorAccessModal({
     setError('');
     const next = pin + digit;
     setPin(next);
-    if (next.length === 4) submit(next);
+    if (next.length === 4) submitPin(next);
   };
 
   const backspace = () => {
@@ -95,6 +87,39 @@ export function OperatorAccessModal({
     setError('');
     setPin('');
   };
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && mode === 'switch') {
+        e.preventDefault();
+        onCancel();
+      } else if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        appendDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        backspace();
+      } else if (e.key === 'Enter' && selectedId && pin.length === 4) {
+        e.preventDefault();
+        submitPin(pin);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  if (!open) return null;
+
+  const selected = operators.find((op) => op.id === selectedId) ?? null;
+
+  const selectOperator = (id: string) => {
+    setSelectedId(id);
+    setPin('');
+    setError('');
+  };
+
+  const submit = () => submitPin(pin);
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'Clear', '0', 'Back'];
 
@@ -120,19 +145,21 @@ export function OperatorAccessModal({
               </h2>
               <p className="mt-1 text-[13px] text-[#63635D]">
                 {mode === 'lock'
-                  ? 'Izberi uporabnika in vnesi svojo 4-znamenkata PIN kodo.'
-                  : 'Izberi uporabnika, katerega želiš prijaviti, in vnesi njegov PIN.'}
+                  ? 'Izberi uporabnika in vnesi svojo 4-mestno PIN kodo.'
+                  : 'Izberi uporabnika, ki ga želiš prijaviti, in vnesi njegov PIN.'}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            aria-label="Zapri prijavo"
-            className="flex h-9 w-9 items-center justify-center rounded-lg text-[#63635D] hover:bg-[#F7F6F3]"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {mode === 'switch' && (
+            <button
+              type="button"
+              onClick={onCancel}
+              aria-label="Zapri prijavo"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-[#63635D] hover:bg-[#F7F6F3]"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
 
         {(activeOperatorIds?.size ?? 0) > 0 && (
@@ -216,14 +243,20 @@ export function OperatorAccessModal({
             </span>
           </div>
 
-          <div
+          <motion.div
             key={shakeKey}
+            animate={
+              shakeKey > 0 && !shouldReduceMotion
+                ? { x: [0, -6, 6, -6, 6, -3, 0] }
+                : { x: 0 }
+            }
+            transition={{ duration: 0.3 }}
             className="mb-2 flex items-center justify-center gap-2"
           >
             {[0, 1, 2, 3].map((idx) => (
               <span
                 key={idx}
-                className={`h-3 w-3 rounded-full border ${
+                className={`h-3 w-3 rounded-full border transition-colors ${
                   idx < pin.length
                     ? 'border-[#282824] bg-[#282824]'
                     : 'border-[#DEDFD8] bg-white'
@@ -233,7 +266,7 @@ export function OperatorAccessModal({
             <span className="ml-2 min-h-[16px] text-[13px] text-[#63635D]">
               {pin.length}/4
             </span>
-          </div>
+          </motion.div>
 
           {error && (
             <p role="alert" className="mb-2 text-center text-[13px] font-medium text-[#AD3030]">
@@ -283,20 +316,22 @@ export function OperatorAccessModal({
         </div>
 
         <div className="mt-4 flex gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="h-10 flex-1 rounded-lg border border-[#DEDFD8] text-[14px] font-semibold text-[#282824] hover:bg-[#F7F6F3]"
-          >
-            Prekliči
-          </button>
+          {mode === 'switch' && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="h-10 flex-1 rounded-lg border border-[#DEDFD8] text-[14px] font-semibold text-[#282824] hover:bg-[#F7F6F3]"
+            >
+              Prekliči
+            </button>
+          )}
           <button
             type="button"
             onClick={submit}
             disabled={!selected || pin.length !== 4}
             className="h-10 flex-1 rounded-lg bg-[#3D580B] text-[14px] font-semibold text-white hover:bg-[#314609] disabled:cursor-not-allowed disabled:opacity-40"
           >
-            Prijaviti
+            Prijava
           </button>
         </div>
       </div>

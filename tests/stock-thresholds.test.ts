@@ -13,4 +13,9 @@ describe('stock thresholds', () => {
   it('rejects negative values', () => {
     expect(validateStockThresholds(-1, 20, 5)).toContain('negativne');
   });
+
+  it('rejects NaN and Infinity values', () => {
+    expect(validateStockThresholds(Number.NaN, 20, 5)).toContain('veljavna števila');
+    expect(validateStockThresholds(10, Number.POSITIVE_INFINITY, 5)).toContain('veljavna števila');
+  });
 });

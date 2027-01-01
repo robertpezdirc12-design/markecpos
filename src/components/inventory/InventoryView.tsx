@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { foldSearchText, matchesFoldedSearch } from '../../lib/search';
 import {
   BookOpen,
   ClipboardCheck,
@@ -158,9 +159,9 @@ export function InventoryView({
 
   const missingCatalogItemsCount = useMemo(() => {
     const existingIds = new Set(menuItems.map((m) => m.id));
-    const existingNames = new Set(menuItems.map((m) => m.name.trim().toLowerCase()));
+    const existingNames = new Set(menuItems.map((m) => foldSearchText(m.name)));
     return initialMenuItems.filter(
-      (m) => !existingIds.has(m.id) && !existingNames.has(m.name.trim().toLowerCase())
+      (m) => !existingIds.has(m.id) && !existingNames.has(foldSearchText(m.name))
     ).length;
   }, [menuItems]);
 
@@ -228,20 +229,13 @@ export function InventoryView({
   }, [stockLog, scope, menuItemMap, categories]);
 
   const scopedDeliveryNotes = useMemo(() => {
-    const q = dnSearch.trim().toLowerCase();
     return deliveryNotes.filter((note) => {
       if (scope !== 'all' && note.scope !== 'all' && note.scope !== scope) {
         return false;
       }
-      if (q) {
-        const lineMatch = note.lines.some(
-          (l) => l.itemName.toLowerCase().includes(q) || l.itemCode.toLowerCase().includes(q)
-        );
-        if (
-          !note.docNumber.toLowerCase().includes(q) &&
-          !note.supplier.toLowerCase().includes(q) &&
-          !lineMatch
-        ) {
+      if (dnSearch.trim()) {
+        const lineFields = note.lines.flatMap((l) => [l.itemName, l.itemCode]);
+        if (!matchesFoldedSearch(dnSearch, note.docNumber, note.supplier, ...lineFields)) {
           return false;
         }
       }
@@ -297,9 +291,8 @@ export function InventoryView({
   }, [scopedTrackedItems, scopedStockLog, todayKey, lastCostByItemId]);
 
   const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     const list = scopedItems.filter((m) => {
-      if (q && !m.name.toLowerCase().includes(q) && !m.code.toLowerCase().includes(q)) {
+      if (!matchesFoldedSearch(search, m.name, m.code)) {
         return false;
       }
       if (filter === 'untracked') return !m.trackStock;
@@ -319,7 +312,7 @@ export function InventoryView({
       return 3;
     };
 
-    return list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+    return list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'sl'));
       }, [scopedItems, filter, search]);
 
       const stockTotalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
@@ -366,17 +359,10 @@ export function InventoryView({
   );
 
   const filteredLedger = useMemo(() => {
-    const q = ledgerSearch.trim().toLowerCase();
     return scopedStockLog.filter((entry) => {
       if (ledgerReasonFilter !== 'all' && entry.reason !== ledgerReasonFilter) return false;
-      if (q) {
-        if (
-          !entry.itemName.toLowerCase().includes(q) &&
-          !entry.note.toLowerCase().includes(q) &&
-          !entry.operatorName.toLowerCase().includes(q)
-        ) {
-          return false;
-        }
+      if (!matchesFoldedSearch(ledgerSearch, entry.itemName, entry.note, entry.operatorName)) {
+        return false;
       }
       return true;
     });

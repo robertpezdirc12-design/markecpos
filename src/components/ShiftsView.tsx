@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Shift, Operator, Order, CashMovement, RestaurantSettings, AttendanceRecord, WorkTimeEntry } from '../types';
 import { computeShiftAggregates, formatCents, formatDateTime, formatTime } from '../storage';
 import { parseEurToCents } from '../lib/totals';
@@ -91,7 +91,7 @@ export function ShiftsView({
 
   // Modal states
   const [isOpenShiftModalOpen, setIsOpenShiftModalOpen] = useState(false);
-  const [openingFloatDollars, setOpeningFloatDollars] = useState('200.00');
+  const [openingFloatDollars, setOpeningFloatDollars] = useState('200,00');
   const [openingNotes, setOpeningNotes] = useState('');
 
   const [isCloseShiftModalOpen, setIsCloseShiftModalOpen] = useState(false);
@@ -100,12 +100,40 @@ export function ShiftsView({
 
   const [isMovementModalOpen, setIsMovementModalOpen] = useState(false);
   const [movementType, setMovementType] = useState<'paid_in' | 'paid_out'>('paid_out');
-  const [movementAmountDollars, setMovementAmountDollars] = useState('20.00');
+  const [movementAmountDollars, setMovementAmountDollars] = useState('20,00');
   const [movementReason, setMovementReason] = useState('');
 
   // Selected archived shift for detail view
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const [isXReportOpen, setIsXReportOpen] = useState(false);
+
+  const anyShiftModalOpen =
+    isOpenShiftModalOpen ||
+    isCloseShiftModalOpen ||
+    isMovementModalOpen ||
+    Boolean(selectedShift) ||
+    isXReportOpen;
+
+  useEffect(() => {
+    if (!anyShiftModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (isXReportOpen) setIsXReportOpen(false);
+      else if (selectedShift) setSelectedShift(null);
+      else if (isMovementModalOpen) setIsMovementModalOpen(false);
+      else if (isCloseShiftModalOpen) setIsCloseShiftModalOpen(false);
+      else if (isOpenShiftModalOpen) setIsOpenShiftModalOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [
+    anyShiftModalOpen,
+    isXReportOpen,
+    selectedShift,
+    isMovementModalOpen,
+    isCloseShiftModalOpen,
+    isOpenShiftModalOpen,
+  ]);
 
   // Real-time calculations for active shift
   const shiftMetrics = useMemo(() => {
@@ -456,7 +484,7 @@ export function ShiftsView({
           </div>
           <button
             onClick={() => {
-              setOpeningFloatDollars('200.00');
+              setOpeningFloatDollars('200,00');
               setOpeningNotes('');
               setIsOpenShiftModalOpen(true);
             }}
@@ -571,8 +599,16 @@ export function ShiftsView({
 
       {/* Open Shift Modal */}
       {isOpenShiftModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsOpenShiftModalOpen(false);
+          }}
+        >
           <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label="Odpri izmeno"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -650,8 +686,16 @@ export function ShiftsView({
 
       {/* Close Shift Modal */}
       {isCloseShiftModalOpen && currentShift && shiftMetrics && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCloseShiftModalOpen(false);
+          }}
+        >
           <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label="Zaključi in uskladi izmeno"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-lg p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -667,6 +711,16 @@ export function ShiftsView({
                 ✕
               </button>
             </div>
+
+            {xReportExtra.openOrdersCount > 0 && (
+              <div className="p-3 rounded-lg bg-[#FFF2D1] border border-[#825400]/30 text-[12px] text-[#825400] flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#825400]" />
+                <span>
+                  Odprtih je še <strong>{xReportExtra.openOrdersCount}</strong> naročil v skupni vrednosti{' '}
+                  <strong className="tabular-nums">{formatCents(xReportExtra.openOrdersCents)}</strong>. Preverite, ali jih želite pred zaključkom izmene zapreti ali prenesti v naslednjo izmeno.
+                </span>
+              </div>
+            )}
 
             {/* Shift Summary Breakdown */}
             <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] flex flex-col gap-1.5 text-[13px]">
@@ -789,8 +843,16 @@ export function ShiftsView({
 
       {/* Cash Movement Modal */}
       {isMovementModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsMovementModalOpen(false);
+          }}
+        >
           <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label="Zabeleži premik gotovine"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -881,8 +943,16 @@ export function ShiftsView({
 
       {/* Shift Report Detail Modal */}
       {selectedShift && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setSelectedShift(null);
+          }}
+        >
           <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label="Povzetek poročila izmene"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-lg p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -957,8 +1027,14 @@ export function ShiftsView({
                   </div>
                   <div className="flex justify-between">
                     <span className="text-[#63635D]">Razlika:</span>
-                    <span className="tabular-nums font-bold">
-                      {formatCents(selectedShift.varianceCents || 0)}
+                    <span
+                      className={`tabular-nums font-bold ${
+                        (selectedShift.varianceCents || 0) < 0 ? 'text-[#AD3030]' : 'text-[#256044]'
+                      }`}
+                    >
+                      {(selectedShift.varianceCents || 0) > 0
+                        ? `+${formatCents(selectedShift.varianceCents || 0)}`
+                        : formatCents(selectedShift.varianceCents || 0)}
                     </span>
                   </div>
                 </>
@@ -991,8 +1067,16 @@ export function ShiftsView({
 
       {/* Printable X-Report (Mid-Shift Reading) Modal */}
       {isXReportOpen && currentShift && shiftMetrics && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsXReportOpen(false);
+          }}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="X-poročilo"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[420px] max-h-[90vh] flex flex-col overflow-hidden"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >

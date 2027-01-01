@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { 
   Order, 
   Operator, 
@@ -14,7 +14,7 @@ import { formatCents, formatDateTime, formatTime } from '../storage';
 import { orderMatchesSearch } from '../lib/search';
 import { matchesOperatorScope } from '../lib/operatorScope';
 import { parseEurToCents } from '../lib/totals';
-import { pluralGuests } from '../lib/plural';
+import { pluralGuests, pluralInvoices, pluralPeople } from '../lib/plural';
 import { OrderTotals } from './OrderTotals';
 import { 
   Search, 
@@ -213,6 +213,54 @@ export function OrdersView({
   const [mergeSourceOrderId, setMergeSourceOrderId] = useState('');
   const [handoffModalOpen, setHandoffModalOpen] = useState(false);
   const [handoffTargetOpId, setHandoffTargetOpId] = useState('');
+
+  useEffect(() => {
+    const anyModalOpen =
+      Boolean(selectedOrder) ||
+      isRefundModalOpen ||
+      isCancelConfirmOpen ||
+      isStornoModalOpen ||
+      isCorrectModalOpen ||
+      isChangePaymentOpen ||
+      isSettlePoOpen ||
+      moveTableOpen ||
+      mergeModalOpen ||
+      handoffModalOpen;
+    if (!anyModalOpen) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (pinRequest || xmlModalOpen || stationTicketOrder || eInvoiceOrder) return;
+      e.stopPropagation();
+      if (handoffModalOpen) setHandoffModalOpen(false);
+      else if (mergeModalOpen) setMergeModalOpen(false);
+      else if (moveTableOpen) setMoveTableOpen(false);
+      else if (isSettlePoOpen) setIsSettlePoOpen(false);
+      else if (isChangePaymentOpen) setIsChangePaymentOpen(false);
+      else if (isCorrectModalOpen) setIsCorrectModalOpen(false);
+      else if (isStornoModalOpen) setIsStornoModalOpen(false);
+      else if (isCancelConfirmOpen) setIsCancelConfirmOpen(false);
+      else if (isRefundModalOpen) setIsRefundModalOpen(false);
+      else if (selectedOrder) setSelectedOrder(null);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [
+    selectedOrder,
+    isRefundModalOpen,
+    isCancelConfirmOpen,
+    isStornoModalOpen,
+    isCorrectModalOpen,
+    isChangePaymentOpen,
+    isSettlePoOpen,
+    moveTableOpen,
+    mergeModalOpen,
+    handoffModalOpen,
+    pinRequest,
+    xmlModalOpen,
+    stationTicketOrder,
+    eInvoiceOrder,
+  ]);
 
   // Combine active orders and orderHistory (deduplicating by order.id)
   const allOrdersList = useMemo(() => {
@@ -861,11 +909,11 @@ export function OrdersView({
     try {
       const res = await onSyncFiscalQueue();
       if (res.synced > 0 && res.failed === 0) {
-        onShowToast(`Uspešno poslanih ${res.synced} računov iz offline vrste.`, 'success');
+        onShowToast(`Uspešno sinhronizirano iz offline vrste (${res.synced} ${pluralInvoices(res.synced)}).`, 'success');
       } else if (res.synced > 0) {
         onShowToast(`Poslanih: ${res.synced}, neuspelih: ${res.failed}.`, 'warning');
       } else {
-        onShowToast(`Sinhronizacija ni uspela (${res.failed} računov ostaja v vrsti).`, 'error');
+        onShowToast(`Sinhronizacija ni uspela (${res.failed} ${pluralInvoices(res.failed)} v vrsti).`, 'error');
       }
     } finally {
       setIsSyncingFiscal(false);
@@ -1584,7 +1632,7 @@ export function OrdersView({
           <span>
             Prikazano {filteredOrders.length === 0 ? 0 : (currentPage - 1) * rowsPerPage + 1}–
             {Math.min(currentPage * rowsPerPage, filteredOrders.length)} od{' '}
-            {filteredOrders.length} naročil
+            {filteredOrders.length} {Math.abs(filteredOrders.length) % 100 === 1 ? 'naročila' : 'naročil'}
           </span>
 
           <div className="flex items-center gap-2">
@@ -1615,15 +1663,25 @@ export function OrdersView({
 
       {/* Order Detail Modal / Side Panel */}
       {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
-          <div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !pinRequest && !xmlModalOpen && !stationTicketOrder && !eInvoiceOrder) {
+              setSelectedOrder(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-detail-title"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             {/* Header */}
             <div className="px-6 py-4 border-b border-[#DEDFD8] flex items-center justify-between bg-[#F7F6F3]">
               <div className="flex items-center gap-3">
-                <span className="text-[20px] font-bold text-[#282824] tabular-nums">
+                <span id="order-detail-title" className="text-[20px] font-bold text-[#282824] tabular-nums">
                   {selectedOrder.documentType === 'credit_note' ? 'Storno ' : 'Naročilo '}
                   {selectedOrder.orderNumber}
                 </span>
@@ -1632,6 +1690,8 @@ export function OrdersView({
                 {renderFiscalBadge(selectedOrder)}
               </div>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setSelectedOrder(null)}
                 className="text-[#63635D] hover:text-[#282824] text-[18px] p-1"
               >
@@ -2117,16 +2177,26 @@ export function OrdersView({
 
       {/* Record Refund Modal */}
       {isRefundModalOpen && selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsRefundModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-refund-title"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-refund-title" className="font-semibold text-[17px] text-[#282824]">
                 Vračilo za naročilo {selectedOrder.orderNumber}
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsRefundModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2205,14 +2275,22 @@ export function OrdersView({
 
       {/* Cancel Order Confirmation Modal */}
       {isCancelConfirmOpen && selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCancelConfirmOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-cancel-title"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center gap-2 text-[#AD3030]">
               <AlertTriangle className="w-5 h-5" />
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-cancel-title" className="font-semibold text-[17px] text-[#282824]">
                 Prekliči naročilo {selectedOrder.orderNumber}?
               </h3>
             </div>
@@ -2239,16 +2317,26 @@ export function OrdersView({
 
       {/* Storno / Credit Note Modal */}
       {isStornoModalOpen && selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsStornoModalOpen(false);
+          }}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-storno-title"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-storno-title" className="font-semibold text-[17px] text-[#282824]">
                 Izdaj storno / dobropis
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsStornoModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2291,14 +2379,24 @@ export function OrdersView({
 
       {/* Correct Invoice Modal */}
       {isCorrectModalOpen && selectedOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCorrectModalOpen(false);
+          }}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-correct-title"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">Popravi račun</h3>
+              <h3 id="order-correct-title" className="font-semibold text-[17px] text-[#282824]">Popravi račun</h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsCorrectModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2341,16 +2439,26 @@ export function OrdersView({
 
       {/* Change Payment Method Modal */}
       {isChangePaymentOpen && selectedOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsChangePaymentOpen(false);
+          }}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-change-payment-title"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-change-payment-title" className="font-semibold text-[17px] text-[#282824]">
                 Sprememba načina plačila
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsChangePaymentOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2405,16 +2513,26 @@ export function OrdersView({
 
       {/* Settle Purchase Order Modal */}
       {isSettlePoOpen && selectedOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsSettlePoOpen(false);
+          }}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-settle-po-title"
             className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-settle-po-title" className="font-semibold text-[17px] text-[#282824]">
                 Plačilo naročilnice
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsSettlePoOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2506,14 +2624,25 @@ export function OrdersView({
 
       {/* Move Table Modal (Orderman 4.17) */}
       {moveTableOpen && selectedOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMoveTableOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-move-table-title"
+            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-move-table-title" className="font-semibold text-[17px] text-[#282824]">
                 Zamenjava mize ({selectedOrder.orderNumber})
               </h3>
               <button
                 type="button"
+                aria-label="Zapri okno"
                 onClick={() => setMoveTableOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2553,8 +2682,8 @@ export function OrdersView({
                 t.capacity >= selectedOrder.guestCount
             ) && (
               <p className="text-[13px] text-[#AD3030]">
-                Nobena prosta miza ima dovolj mest za {selectedOrder.guestCount}{' '}
-                {selectedOrder.guestCount === 1 ? 'osebu' : 'oseb'}. Najprej sprosti mizo.
+                Nobena prosta miza nima dovolj mest za {selectedOrder.guestCount}{' '}
+                {selectedOrder.guestCount === 1 ? 'osebo' : pluralPeople(selectedOrder.guestCount)}. Najprej sprostite mizo.
               </p>
             )}
             <div className="pt-3 border-t border-[#DEDFD8] flex justify-end gap-2">
@@ -2580,14 +2709,25 @@ export function OrdersView({
 
       {/* Merge Orders Modal (Orderman 4.18) */}
       {mergeModalOpen && selectedOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMergeModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-merge-title"
+            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-merge-title" className="font-semibold text-[17px] text-[#282824]">
                 Združi naročili v {selectedOrder.orderNumber}
               </h3>
               <button
                 type="button"
+                aria-label="Zapri okno"
                 onClick={() => setMergeModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2640,14 +2780,25 @@ export function OrdersView({
 
       {/* Waiter Handoff Modal (Orderman 4.16) */}
       {handoffModalOpen && selectedOrder && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4">
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setHandoffModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="order-handoff-title"
+            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="order-handoff-title" className="font-semibold text-[17px] text-[#282824]">
                 Predaj naročilo {selectedOrder.orderNumber}
               </h3>
               <button
                 type="button"
+                aria-label="Zapri okno"
                 onClick={() => setHandoffModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >

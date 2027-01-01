@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Gift, Plus, Printer, Trash2, Wallet } from 'lucide-react';
 import { RestaurantSettings } from '../../types';
-import { formatCents, parseEurToCents } from '../../lib/totals';
+import { formatCents, formatFixedSl, parseEurToCents } from '../../lib/totals';
+import { dateKey, formatDateKeySl } from '../../lib/time';
 import {
   GiftVoucherRecord,
   generateVoucherCode,
@@ -27,6 +28,18 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
   const [redeemOrderRef, setRedeemOrderRef] = useState('');
   const [previewVoucher, setPreviewVoucher] = useState<GiftVoucherRecord | null>(null);
 
+  useEffect(() => {
+    if (!previewVoucher) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPreviewVoucher(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [previewVoucher]);
+
   const persist = (next: GiftVoucherRecord[]) => {
     setVouchers(next);
     saveGiftVouchers(next);
@@ -34,14 +47,14 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
 
   const handleIssue = () => {
     const cents = parseEurToCents(amountInput);
-    if (cents <= 0) {
+    if (!Number.isFinite(cents) || cents <= 0) {
       onShowToast('Vnesite veljaven znesek darilnega bona (več kot 0 €).', 'error');
       return;
     }
     const v: GiftVoucherRecord = {
       id: `gv-${Date.now()}`,
       code: generateVoucherCode(vouchers.length),
-      issuedAt: new Date().toISOString().slice(0, 10),
+      issuedAt: dateKey(new Date()),
       initialCents: cents,
       redeemedCents: 0,
       status: 'active',
@@ -59,7 +72,7 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
   const handleRedeem = (v: GiftVoucherRecord) => {
     const remaining = Math.max(0, v.initialCents - v.redeemedCents);
     const cents = redeemAmount.trim() ? parseEurToCents(redeemAmount) : remaining;
-    if (cents <= 0 || cents > remaining) {
+    if (!Number.isFinite(cents) || cents <= 0 || cents > remaining) {
       onShowToast(`Znesek vnovčenja mora biti med 0,01 € in ${formatCents(remaining)}.`, 'error');
       return;
     }
@@ -77,7 +90,7 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
               ...item.redemptions,
               {
                 id: `red-${Date.now()}`,
-                date: new Date().toISOString().slice(0, 10),
+                date: dateKey(new Date()),
                 amountCents: cents,
                 orderNumber: redeemOrderRef.trim() || undefined,
               },
@@ -161,7 +174,7 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
             />
           </label>
           <label className="flex flex-col gap-1">
-            <span className="text-[12px] text-[#63635D]">Previden DDV</span>
+            <span className="text-[12px] text-[#63635D]">Predviden DDV</span>
             <select
               value={taxRate}
               onChange={(e) => setTaxRate(Number(e.target.value) as 9.5 | 22)}
@@ -228,6 +241,7 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
           <button
             key={f.id}
             type="button"
+            aria-pressed={statusFilter === f.id}
             onClick={() => setStatusFilter(f.id)}
             className={`h-9 px-3 rounded-md border text-[12px] font-semibold ${
               statusFilter === f.id
@@ -300,7 +314,7 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
                           <input
                             type="text"
                             inputMode="decimal"
-                            placeholder={(remaining / 100).toFixed(2)}
+                            placeholder={formatFixedSl(remaining / 100)}
                             value={redeemAmount}
                             onChange={(e) => setRedeemAmount(e.target.value)}
                             className="h-8 w-20 px-2 rounded border border-[#DEDFD8] text-right tabular-nums text-[12px]"
@@ -371,10 +385,20 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
 
       {/* Printable voucher preview */}
       {previewVoucher && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-md overflow-hidden">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewVoucher(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="voucher-preview-title"
+            className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-md overflow-hidden"
+          >
             <div className="px-5 py-3 border-b border-[#DEDFD8] bg-[#F7F6F3] flex justify-between items-center no-print">
-              <h3 className="font-bold text-[15px]">Predogled darilnega bona</h3>
+              <h3 id="voucher-preview-title" className="font-bold text-[15px]">Predogled darilnega bona</h3>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -406,7 +430,7 @@ export function GiftVouchersPanel({ settings, onShowToast }: GiftVouchersPanelPr
                 {previewVoucher.code}
               </div>
               <div className="text-[12px] text-[#63635D] pt-2">
-                Izdano: {previewVoucher.issuedAt}
+                Izdano: {formatDateKeySl(previewVoucher.issuedAt)}
                 {previewVoucher.buyerName ? ` · ${previewVoucher.buyerName}` : ''}
               </div>
               <div className="text-[11px] text-[#63635D]">

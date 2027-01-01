@@ -39,11 +39,20 @@ export function activeScheduledRules(rules: DiscountRule[], now: Date): Discount
 
   return rules.filter((r) => {
     if (!r.active || r.trigger !== 'scheduled') return false;
-    if (r.days.length > 0 && !r.days.includes(day)) return false;
     if (!r.startTime || !r.endTime) return false;
     const startMin = parseHHMM(r.startTime);
     const endMin = parseHHMM(r.endTime);
-    return nowMin >= startMin && nowMin < endMin;
+    if (startMin === endMin) return false;
+    const hasDayRestriction = r.days.length > 0;
+    if (endMin > startMin) {
+      if (hasDayRestriction && !r.days.includes(day)) return false;
+      return nowMin >= startMin && nowMin < endMin;
+    }
+    // Overnight window (e.g. 22:00–02:00)
+    const prevDay = (day + 6) % 7;
+    if (nowMin >= startMin) return !hasDayRestriction || r.days.includes(day);
+    if (nowMin < endMin) return !hasDayRestriction || r.days.includes(prevDay);
+    return false;
   });
 }
 
@@ -110,7 +119,12 @@ export function nextHappyHour(
   now: Date
 ): { dayLabel: string; startTimeFormatted: string; ruleName: string } | null {
   const scheduled = rules.filter(
-    (r) => r.active && r.trigger === 'scheduled' && r.startTime && r.endTime
+    (r) =>
+      r.active &&
+      r.trigger === 'scheduled' &&
+      r.startTime &&
+      r.endTime &&
+      parseHHMM(r.startTime) !== parseHHMM(r.endTime)
   );
   if (scheduled.length === 0) return null;
 

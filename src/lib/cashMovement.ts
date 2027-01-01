@@ -14,21 +14,21 @@ export function validateCashMovement(input: CashMovementValidationInput): {
   error?: string;
 } {
   if (!Number.isFinite(input.amountCents) || input.amountCents <= 0) {
-    return { ok: false, error: 'Vnesite veljavni pozitivni znesek.' };
+    return { ok: false, error: 'Vnesite veljaven pozitiven znesek.' };
   }
   if (!input.isOpen) {
-    return { ok: false, error: 'Dvig/polog je mogoče le ob odprti izmeni.' };
+    return { ok: false, error: 'Dvig/polog je mogoč le ob odprti izmeni.' };
   }
   if (input.amountCents > MAX_CASH_MOVEMENT_CENTS) {
     return {
       ok: false,
-      error: `Znesek preseče zgornjo mejo ${formatCents(MAX_CASH_MOVEMENT_CENTS)}.`,
+      error: `Znesek presega zgornjo mejo ${formatCents(MAX_CASH_MOVEMENT_CENTS)}.`,
     };
   }
   if (input.type === 'paid_out' && input.amountCents > input.availableCents) {
     return {
       ok: false,
-      error: `Dvig preseče pričakovano gotovino (${formatCents(input.availableCents)}).`,
+      error: `Dvig presega pričakovano gotovino (${formatCents(input.availableCents)}).`,
     };
   }
   return { ok: true };

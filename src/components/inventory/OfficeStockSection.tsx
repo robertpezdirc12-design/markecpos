@@ -10,8 +10,10 @@ import {
 } from 'lucide-react';
 import { MenuItem, StockChange } from '../../types';
 import { formatStockQty, roundStockQty } from '../../lib/stock';
-import { formatCents } from '../../lib/totals';
+import { formatCents, parseDecimalSl } from '../../lib/totals';
 import { pluralArticles } from '../../lib/plural';
+import { dateKey, formatDateKeySl } from '../../lib/time';
+import { nextAnnualDocNumber } from '../../lib/receiptNumber';
 import {
   InventorySheet,
   InventorySheetLine,
@@ -52,7 +54,7 @@ export function OfficeStockSection({
   const [writeOffs, setWriteOffs] = useState<WriteOffDocument[]>(() => loadWriteOffs());
   const [showNewWo, setShowNewWo] = useState(false);
   const [woReason, setWoReason] = useState<WriteOffReason>('kalo');
-  const [woDate, setWoDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [woDate, setWoDate] = useState(() => dateKey(new Date()));
   const [woNote, setWoNote] = useState('');
   const [woLines, setWoLines] = useState<WriteOffLine[]>([]);
   const [pickItemId, setPickItemId] = useState('');
@@ -70,7 +72,8 @@ export function OfficeStockSection({
 
   const addWriteOffLine = () => {
     const item = trackedScopedItems.find((i) => i.id === pickItemId);
-    const qty = roundStockQty(Number.parseFloat(pickQty.replace(',', '.')) || 0);
+    const parsedQty = parseDecimalSl(pickQty);
+    const qty = Number.isFinite(parsedQty) ? roundStockQty(parsedQty) : 0;
     if (!item || qty <= 0) {
       onShowToast('Izberite artikel in vnesite pozitivno količino.', 'error');
       return;
@@ -97,7 +100,11 @@ export function OfficeStockSection({
       onShowToast('Dodajte vsaj eno postavko odpisa.', 'error');
       return;
     }
-    const docNumber = `ODP-${new Date().getFullYear()}-${String(writeOffs.length + 1).padStart(3, '0')}`;
+    const docNumber = nextAnnualDocNumber(
+      'ODP',
+      new Date().getFullYear(),
+      writeOffs.map((w) => w.docNumber)
+    );
     const totalCostCents = woLines.reduce((s, l) => s + l.totalCostCents, 0);
     const doc: WriteOffDocument = {
       id: `wo-${Date.now()}`,
@@ -146,7 +153,11 @@ export function OfficeStockSection({
       onShowToast('V tem obsegu ni sledenih artiklov za inventurni list.', 'warning');
       return;
     }
-    const sheetNumber = `INV-${new Date().getFullYear()}-${String(sheets.length + 1).padStart(3, '0')}`;
+    const sheetNumber = nextAnnualDocNumber(
+      'INV',
+      new Date().getFullYear(),
+      sheets.map((s) => s.sheetNumber)
+    );
     const lines: InventorySheetLine[] = trackedScopedItems.map((m) => ({
       menuItemId: m.id,
       itemName: m.name,
@@ -162,7 +173,7 @@ export function OfficeStockSection({
     const sheet: InventorySheet = {
       id: `inv-${Date.now()}`,
       sheetNumber,
-      date: new Date().toISOString().slice(0, 10),
+      date: dateKey(new Date()),
       scope,
       status: 'draft',
       operatorName: 'Pisarna',
@@ -193,7 +204,7 @@ export function OfficeStockSection({
     const gross = line.grossGrams ?? 0;
     const tare = line.tareGrams ?? 0;
     const sg = line.specificGravity && line.specificGravity > 0 ? line.specificGravity : 1;
-    if (gross <= tare) {
+    if (!Number.isFinite(gross) || !Number.isFinite(tare) || gross <= tare) {
       onShowToast('Bruto teža mora biti večja od tare steklenice.', 'error');
       return;
     }
@@ -201,7 +212,10 @@ export function OfficeStockSection({
     const liters = roundStockQty(netGrams / (sg * 1000));
     updateSheetLine(sheetId, idx, { countedQty: liters });
     setTareHelperLineIdx(null);
-    onShowToast(`Izračunana tekočina: ${liters} L (neto ${netGrams} g).`, 'info');
+    onShowToast(
+      `Izračunana tekočina: ${formatStockQty(liters, 'L')} (neto ${formatStockQty(roundStockQty(netGrams), 'g')}).`,
+      'info'
+    );
   };
 
   const postSheetDifferences = (sheet: InventorySheet) => {
@@ -214,7 +228,7 @@ export function OfficeStockSection({
       menuItemId: l.menuItemId,
       setTo: Math.max(0, roundStockQty(l.countedQty as number)),
       reason: 'count',
-      note: `Inventurni list ${sheet.sheetNumber} (teoretično ${l.theoreticalQty} → dejansko ${l.countedQty})`,
+      note: `Inventurni list ${sheet.sheetNumber} (teoretično ${formatStockQty(l.theoreticalQty, l.unit)} → dejansko ${formatStockQty(l.countedQty as number, l.unit)})`,
     }));
     onApplyStockChanges(changes);
     const postedAt = new Date().toISOString();
@@ -222,7 +236,7 @@ export function OfficeStockSection({
       sheets.map((s) => (s.id === sheet.id ? { ...s, status: 'posted', postedAt } : s))
     );
     onShowToast(
-      `Inventurni list ${sheet.sheetNumber} razknjižen (${changes.length} ${pluralArticles(changes.length)} posodobljenih).`,
+      `Inventurni list ${sheet.sheetNumber} razknjižen (${changes.length} ${pluralArticles(changes.length)}).`,
       'success'
     );
   };
@@ -246,6 +260,7 @@ export function OfficeStockSection({
         <div className="inline-flex p-1 bg-[#EAE9E3] rounded-lg gap-1">
           <button
             type="button"
+            aria-pressed={subTab === 'writeoffs'}
             onClick={() => setSubTab('writeoffs')}
             className={`h-9 px-3.5 rounded-md text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
               subTab === 'writeoffs' ? 'bg-white text-[#282824]' : 'text-[#63635D] hover:text-[#282824]'
@@ -256,6 +271,7 @@ export function OfficeStockSection({
           </button>
           <button
             type="button"
+            aria-pressed={subTab === 'sheets'}
             onClick={() => setSubTab('sheets')}
             className={`h-9 px-3.5 rounded-md text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors ${
               subTab === 'sheets' ? 'bg-white text-[#282824]' : 'text-[#63635D] hover:text-[#282824]'
@@ -350,6 +366,7 @@ export function OfficeStockSection({
                 <select
                   value={pickItemId}
                   onChange={(e) => setPickItemId(e.target.value)}
+                  aria-label="Izberi sleden artikel za odpis"
                   className="h-9 px-3 rounded border border-[#DEDFD8] bg-white flex-1 min-w-[220px]"
                 >
                   <option value="">Izberite sleden artikel ({SCOPE_LABELS[scope]})…</option>
@@ -366,6 +383,7 @@ export function OfficeStockSection({
                   value={pickQty}
                   onChange={(e) => setPickQty(e.target.value)}
                   placeholder="Količina"
+                  aria-label="Količina odpisa"
                   className="h-9 w-24 px-2 rounded border border-[#DEDFD8] bg-white tabular-nums text-right"
                 />
                 <button
@@ -396,7 +414,7 @@ export function OfficeStockSection({
                           type="button"
                           onClick={() => setWoLines((prev) => prev.filter((_, i) => i !== idx))}
                           className="text-[#AD3030] p-1 hover:bg-[#FDECEC] rounded"
-                          aria-label="Odstrani postavko"
+                          aria-label={`Odstrani postavko ${l.itemName}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -448,10 +466,10 @@ export function OfficeStockSection({
                   writeOffs.map((w) => (
                     <tr key={w.id} className="hover:bg-[#F7F6F3]/60">
                       <td className="py-2.5 px-4 font-mono font-semibold">{w.docNumber}</td>
-                      <td className="py-2.5 px-3 tabular-nums">{w.date}</td>
+                      <td className="py-2.5 px-3 tabular-nums">{formatDateKeySl(w.date)}</td>
                       <td className="py-2.5 px-3">{WRITE_OFF_REASON_LABELS[w.reason]}</td>
                       <td className="py-2.5 px-3 text-[#63635D]">
-                        {w.lines.map((l) => `${l.itemName} (${l.qty} ${l.unit})`).join(', ')}
+                        {w.lines.map((l) => `${l.itemName} (${formatStockQty(l.qty, l.unit)})`).join(', ')}
                         {w.note && <div className="text-[11px] italic mt-0.5">{w.note}</div>}
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-[#AD3030]">
@@ -462,7 +480,7 @@ export function OfficeStockSection({
                           type="button"
                           onClick={() => persistWriteOffs(writeOffs.filter((x) => x.id !== w.id))}
                           className="p-1.5 rounded border border-[#DEDFD8] bg-white text-[#AD3030] hover:bg-[#FDECEC]"
-                          aria-label="Izbriši zapis odpisa"
+                          aria-label={`Izbriši zapis odpisa ${w.docNumber}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -503,7 +521,7 @@ export function OfficeStockSection({
                     sheets.map((s) => (
                       <tr key={s.id} className="hover:bg-[#F7F6F3]/60">
                         <td className="py-2.5 px-4 font-mono font-semibold">{s.sheetNumber}</td>
-                        <td className="py-2.5 px-3 tabular-nums">{s.date}</td>
+                        <td className="py-2.5 px-3 tabular-nums">{formatDateKeySl(s.date)}</td>
                         <td className="py-2.5 px-3">{SCOPE_LABELS[s.scope]}</td>
                         <td className="py-2.5 px-3 text-right tabular-nums">{s.lines.length}</td>
                         <td className="py-2.5 px-3">
@@ -525,7 +543,7 @@ export function OfficeStockSection({
                             type="button"
                             onClick={() => persistSheets(sheets.filter((x) => x.id !== s.id))}
                             className="h-8 px-2 rounded border border-[#DEDFD8] bg-white text-[#AD3030] hover:bg-[#FDECEC]"
-                            aria-label="Izbriši inventurni list"
+                            aria-label={`Izbriši inventurni list ${s.sheetNumber}`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -543,7 +561,7 @@ export function OfficeStockSection({
                   <div className="font-bold text-[16px] text-[#282824] flex items-center gap-2">
                     <span className="font-mono">{activeSheet.sheetNumber}</span>
                     <span className="text-[12px] font-semibold text-[#63635D]">
-                      · {SCOPE_LABELS[activeSheet.scope]} · {activeSheet.date}
+                      · {SCOPE_LABELS[activeSheet.scope]} · {formatDateKeySl(activeSheet.date)}
                     </span>
                   </div>
                   <div className="text-[12px] text-[#63635D] mt-0.5 tabular-nums">
@@ -614,11 +632,12 @@ export function OfficeStockSection({
                                   <input
                                     type="number"
                                     value={l.grossGrams ?? ''}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const parsed = parseDecimalSl(e.target.value);
                                       updateSheetLine(activeSheet.id, idx, {
-                                        grossGrams: Number.parseFloat(e.target.value) || 0,
-                                      })
-                                    }
+                                        grossGrams: Number.isFinite(parsed) ? parsed : 0,
+                                      });
+                                    }}
                                     className="h-8 w-20 px-2 rounded border border-[#DEDFD8] bg-white tabular-nums"
                                   />
                                 </label>
@@ -627,11 +646,12 @@ export function OfficeStockSection({
                                   <input
                                     type="number"
                                     value={l.tareGrams ?? ''}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const parsed = parseDecimalSl(e.target.value);
                                       updateSheetLine(activeSheet.id, idx, {
-                                        tareGrams: Number.parseFloat(e.target.value) || 0,
-                                      })
-                                    }
+                                        tareGrams: Number.isFinite(parsed) ? parsed : 0,
+                                      });
+                                    }}
                                     className="h-8 w-20 px-2 rounded border border-[#DEDFD8] bg-white tabular-nums"
                                   />
                                 </label>
@@ -641,11 +661,12 @@ export function OfficeStockSection({
                                     type="number"
                                     step="0.01"
                                     value={l.specificGravity ?? 0.98}
-                                    onChange={(e) =>
+                                    onChange={(e) => {
+                                      const parsed = parseDecimalSl(e.target.value);
                                       updateSheetLine(activeSheet.id, idx, {
-                                        specificGravity: Number.parseFloat(e.target.value) || 1,
-                                      })
-                                    }
+                                        specificGravity: Number.isFinite(parsed) && parsed > 0 ? parsed : 1,
+                                      });
+                                    }}
                                     className="h-8 w-20 px-2 rounded border border-[#DEDFD8] bg-white tabular-nums"
                                   />
                                 </label>
@@ -677,10 +698,12 @@ export function OfficeStockSection({
                                 min={0}
                                 value={l.countedQty ?? ''}
                                 placeholder="—"
+                                aria-label={`Dejansko stanje za ${l.itemName}`}
                                 onChange={(e) => {
                                   const raw = e.target.value;
+                                  const parsed = parseDecimalSl(raw);
                                   updateSheetLine(activeSheet.id, idx, {
-                                    countedQty: raw === '' ? null : Math.max(0, Number.parseFloat(raw) || 0),
+                                    countedQty: raw === '' ? null : Number.isFinite(parsed) ? Math.max(0, parsed) : 0,
                                   });
                                 }}
                                 className="h-8 w-24 px-2 rounded border border-[#DEDFD8] text-right font-semibold tabular-nums"

@@ -7,8 +7,8 @@ export type HappyHourCleanup = {
 };
 
 /**
- * Vesela ura se uporabiva le ob istem času kot pri dodajanju artikla.
- * Čas se spremeni (drugi dan/ur), zato zastareli popust ob rihemu odstrani.
+ * Vesela ura se uporablja le ob istem času kot pri dodajanju artikla.
+ * Če se čas spremeni (drugi dan/ura), se zastareli popust ob preverjanju odstrani.
  */
 export function removeStaleHappyHour(
   lines: OrderLine[],

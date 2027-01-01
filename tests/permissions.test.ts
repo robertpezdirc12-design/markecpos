@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Operator } from '../src/types';
 import {
+  PERMISSION_META,
   ROLE_DEFAULT_PERMISSIONS,
   getOperatorPermissions,
 } from '../src/lib/permissions';
@@ -86,4 +87,13 @@ describe('operator permissions', () => {
         expect(canViewNav(perms, 'server', nav)).toBe(false);
       }
     });
+
+  it('uses corrected Slovenian labels and descriptions in permission metadata', () => {
+    expect(PERMISSION_META.reports.description).toContain('zavihka');
+    expect(PERMISSION_META.discounts.description).toContain('Vnašanje');
+    expect(PERMISSION_META.comps.label).toBe('Gratis / za osebje');
+    expect(PERMISSION_META.priceOverride.description).toContain('s ceno ob prodaji');
+    expect(PERMISSION_META.discountManage.label).toBe('Upravljanje s popusti');
+    expect(PERMISSION_META.customerManage.description).toContain('zgodovine naročil');
+  });
 });

@@ -76,4 +76,27 @@ describe('splitOrderLines – delitev naročila po postavkah', () => {
     expect(movedLines).toHaveLength(0);
     expect(remainingLines[0].voided).toBe(true);
   });
+
+  it('zaokroži decimalno količino in znesek na cele cente pri delitvi', () => {
+    const source = makeOrder({
+      lines: [
+        makeLine({
+          id: 'dec-1',
+          quantity: 1.5,
+          unitPriceCentsSnapshot: 1000,
+          lineTotalCents: 1500,
+          lineDiscountCents: 0,
+        }),
+      ],
+    });
+
+    const { remainingLines, movedLines } = splitOrderLines(source, { 'dec-1': 0.3 });
+
+    expect(remainingLines).toHaveLength(1);
+    expect(movedLines).toHaveLength(1);
+    expect(remainingLines[0].quantity).toBe(1.2);
+    expect(remainingLines[0].lineTotalCents).toBe(1200);
+    expect(movedLines[0].quantity).toBe(0.3);
+    expect(movedLines[0].lineTotalCents).toBe(300);
+  });
 });

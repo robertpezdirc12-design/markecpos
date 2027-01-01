@@ -14,6 +14,8 @@ import {
   buildMonthlyAccountingRows,
 } from '../../lib/attendance';
 import { Download, Printer } from 'lucide-react';
+import { exportAccountingCSV } from '../../storage';
+import { formatFixedSl } from '../../lib/totals';
 
 interface WorkTimeReportViewProps {
   operators: Operator[];
@@ -242,12 +244,8 @@ export function WorkTimeReportView({
   });
 
   const handleExportAccounting = () => {
-    // Izvoz za izbrano obdobje: začasno uporabimo funkcijo iz shrambe prek izvoza
-    // (exportCSV('accounting') izvozi tekoči mesec, zato tu pripravimo CSV lokalno).
-    import('../../storage').then((mod) => {
-      mod.exportAccountingCSV(attendance, operators, entries, year, month);
-      onShowToast(`Izvoz za računovodstvo (${monthLabel}) je pripravljen.`, 'success');
-    });
+    exportAccountingCSV(attendance, operators, entries, year, month);
+    onShowToast(`Izvoz za računovodstvo (${monthLabel}) je pripravljen.`, 'success');
   };
 
   const handleExportEvents = () => {
@@ -386,11 +384,11 @@ export function WorkTimeReportView({
                   <td className="p-3 text-right tabular-nums font-bold whitespace-nowrap">
                     {formatHoursFriendly(row.workedHours)}
                   </td>
-                  <td className="p-3 text-right tabular-nums">{row.regularHours.toFixed(2)} h</td>
-                  <td className="p-3 text-right tabular-nums">{row.overtimeHours > 0 ? `+${row.overtimeHours.toFixed(2)} h` : '–'}</td>
-                  <td className="p-3 text-right tabular-nums">{row.nightHours > 0 ? row.nightHours.toFixed(2) + ' h' : '–'}</td>
-                  <td className="p-3 text-right tabular-nums">{row.sundayHours > 0 ? row.sundayHours.toFixed(2) + ' h' : '–'}</td>
-                  <td className="p-3 text-right tabular-nums">{row.holidayHours > 0 ? row.holidayHours.toFixed(2) + ' h' : '–'}</td>
+                  <td className="p-3 text-right tabular-nums">{formatFixedSl(row.regularHours)} h</td>
+                  <td className="p-3 text-right tabular-nums">{row.overtimeHours > 0 ? `+${formatFixedSl(row.overtimeHours)} h` : '–'}</td>
+                  <td className="p-3 text-right tabular-nums">{row.nightHours > 0 ? `${formatFixedSl(row.nightHours)} h` : '–'}</td>
+                  <td className="p-3 text-right tabular-nums">{row.sundayHours > 0 ? `${formatFixedSl(row.sundayHours)} h` : '–'}</td>
+                  <td className="p-3 text-right tabular-nums">{row.holidayHours > 0 ? `${formatFixedSl(row.holidayHours)} h` : '–'}</td>
                   <td className="p-3 text-right tabular-nums">{row.breakMinutes} min</td>
                   <td className="p-3 text-right tabular-nums whitespace-nowrap">
                     {row.exceededBreakMinutes > 0
@@ -477,19 +475,19 @@ export function WorkTimeReportView({
                         {day.exceededBreakMinutes > 0 ? `${day.exceededBreakMinutes} min` : '—'}
                       </td>
                       <td className="p-3 text-right tabular-nums">
-                        {day.hasAttendance ? day.regularHours.toFixed(2) : '—'}
+                        {day.hasAttendance ? formatFixedSl(day.regularHours) : '—'}
                       </td>
                       <td className="p-3 text-right tabular-nums">
-                        {day.hasAttendance ? day.overtimeHours.toFixed(2) : '—'}
+                        {day.hasAttendance ? formatFixedSl(day.overtimeHours) : '—'}
                       </td>
                       <td className="p-3 text-right tabular-nums">
-                        {day.hasAttendance ? day.nightHours.toFixed(2) : '—'}
+                        {day.hasAttendance ? formatFixedSl(day.nightHours) : '—'}
                       </td>
                       <td className="p-3 text-right tabular-nums">
-                        {day.hasAttendance ? day.sundayHolidayHours.toFixed(2) : '—'}
+                        {day.hasAttendance ? formatFixedSl(day.sundayHolidayHours) : '—'}
                       </td>
                       <td className="p-3 text-right tabular-nums font-bold">
-                        {day.hasAttendance ? `${day.totalHours.toFixed(2)} h` : '—'}
+                        {day.hasAttendance ? `${formatFixedSl(day.totalHours)} h` : '—'}
                       </td>
                       <td className="p-3 text-[11px] text-[#63635D]">
                         {day.entries.length === 0 ? (
@@ -548,16 +546,16 @@ export function WorkTimeReportView({
                 <tr key={row.operatorId} className="hover:bg-[#F7F6F3]">
                   <td className="p-3 tabular-nums text-[#63635D]">{idx + 1}</td>
                   <td className="p-3 font-semibold whitespace-nowrap">{row.operatorName}</td>
-                  <td className="p-3 text-right tabular-nums">{row.expectedHours.toFixed(2)}</td>
-                  <td className="p-3 text-right tabular-nums">{row.workedHours.toFixed(2)}</td>
+                  <td className="p-3 text-right tabular-nums">{formatFixedSl(row.expectedHours)}</td>
+                  <td className="p-3 text-right tabular-nums">{formatFixedSl(row.workedHours)}</td>
                   <td className="p-3 text-right tabular-nums">{row.vacationDays.toLocaleString('sl-SI')}</td>
                   <td className="p-3 text-right tabular-nums">{row.sickDays.toLocaleString('sl-SI')}</td>
                   <td className="p-3 text-right tabular-nums">{row.childCareDays.toLocaleString('sl-SI')}</td>
                   <td className="p-3 text-right tabular-nums">{row.transportDays}</td>
                   <td className="p-3 text-right tabular-nums">{row.mealDays}</td>
-                  <td className="p-3 text-right tabular-nums">{row.overtimePaidHours.toFixed(2)}</td>
-                  <td className="p-3 text-right tabular-nums">{row.nightHours.toFixed(2)}</td>
-                  <td className="p-3 text-right tabular-nums">{row.sundayHolidayHours.toFixed(2)}</td>
+                  <td className="p-3 text-right tabular-nums">{formatFixedSl(row.overtimePaidHours)}</td>
+                  <td className="p-3 text-right tabular-nums">{formatFixedSl(row.nightHours)}</td>
+                  <td className="p-3 text-right tabular-nums">{formatFixedSl(row.sundayHolidayHours)}</td>
                   <td className="p-3 text-right tabular-nums">{row.exceededBreakMinutes > 0 ? row.exceededBreakMinutes : '–'}</td>
                 </tr>
               ))}

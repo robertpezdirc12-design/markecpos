@@ -1,4 +1,5 @@
 // Polna varnostna kopija in obnova vseh lokalnih podatkov blagajne (Advantik Pisarna 2.4)
+import { dateKey } from './time';
 
 export interface BackupEnvelope {
   format: 'markecpos-backup';
@@ -16,12 +17,14 @@ function isAppStorageKey(key: string): boolean {
 
 export function buildFullBackupPayload(): BackupEnvelope {
   const data: Record<string, string> = {};
-  for (let i = 0; i < window.localStorage.length; i += 1) {
-    const key = window.localStorage.key(i);
-    if (!key || !isAppStorageKey(key)) continue;
-    const val = window.localStorage.getItem(key);
-    if (val !== null) {
-      data[key] = val;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (!key || !isAppStorageKey(key)) continue;
+      const val = window.localStorage.getItem(key);
+      if (val !== null) {
+        data[key] = val;
+      }
     }
   }
   return {
@@ -37,7 +40,7 @@ export function downloadFullBackupJSON(): { keyCount: number; bytes: number; fil
   const payload = buildFullBackupPayload();
   const json = JSON.stringify(payload, null, 2);
   const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
-  const datePart = new Date().toISOString().slice(0, 10);
+  const datePart = dateKey(new Date());
   const filename = `markecpos_varnostna_kopija_${datePart}.json`;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -61,13 +64,21 @@ export function restoreFullBackupJSON(rawText: string): {
     throw new Error('Datoteka ni veljaven JSON zapis varnostne kopije.');
   }
 
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Neveljavna struktura varnostne kopije.');
   }
 
   const obj = parsed as Partial<BackupEnvelope>;
-  if (obj.format !== 'markecpos-backup' || !obj.data || typeof obj.data !== 'object') {
+  if (
+    obj.format !== 'markecpos-backup' ||
+    !obj.data ||
+    typeof obj.data !== 'object' ||
+    Array.isArray(obj.data)
+  ) {
     throw new Error('Izbrana datoteka ni varnostna kopija markecpos.');
+  }
+  if (obj.version !== undefined && obj.version !== 1) {
+    throw new Error('Nepodprta različica varnostne kopije.');
   }
 
   const entries = Object.entries(obj.data).filter(
@@ -77,8 +88,31 @@ export function restoreFullBackupJSON(rawText: string): {
     throw new Error('Varnostna kopija ne vsebuje nobenih uporabnih zapisov.');
   }
 
-  for (const [k, v] of entries) {
-    window.localStorage.setItem(k, v);
+  const previous = new Map<string, string | null>();
+  for (const [k] of entries) {
+    previous.set(k, window.localStorage.getItem(k));
+  }
+
+  const written: string[] = [];
+  try {
+    for (const [k, v] of entries) {
+      window.localStorage.setItem(k, v);
+      written.push(k);
+    }
+  } catch {
+    for (const k of written) {
+      const prev = previous.get(k);
+      try {
+        if (prev === null || prev === undefined) {
+          window.localStorage.removeItem(k);
+        } else {
+          window.localStorage.setItem(k, prev);
+        }
+      } catch {
+        // best-effort rollback
+      }
+    }
+    throw new Error('Shramba brskalnika je polna. Obnova je bila razveljavljena.');
   }
 
   return {
@@ -86,3 +120,4 @@ export function restoreFullBackupJSON(rawText: string): {
     exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : new Date().toISOString(),
   };
 }
+

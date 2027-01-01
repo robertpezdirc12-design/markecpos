@@ -4,6 +4,9 @@
 // v polno JSON varnostno kopijo / obnovo (src/lib/backup.ts) in ne zahtevajo
 // spreminjanja obstoječih varnostnih pravil Firestore.
 
+import { foldSearchText } from './search';
+import { dateKey } from './time';
+
 export interface ArticleMeta {
   shortButtonLabel?: string; // Krajši napis na tipki v blagajni (na računu je polno ime)
   buttonColor?: string; // Hex barva tipke (npr. '#3D580B', '#825400', '#AD3030')
@@ -84,6 +87,7 @@ export const ARTICLE_OFFICE_KEYS = {
 } as const;
 
 function readJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
@@ -95,6 +99,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson<T>(key: string, value: T): void {
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -190,11 +195,12 @@ export function checkArticleNamingWarnings(
       'Priporočilo Advantik: pišite z veliko začetnico in malimi črkami (na računu je bolj berljivo in zavzame manj prostora).'
     );
   }
+  const foldedTrimmed = foldSearchText(trimmed);
   const dup = allItems.find(
     (m) =>
       !m.archived &&
       m.id !== editingItemId &&
-      m.name.trim().toLowerCase() === trimmed.toLowerCase()
+      foldSearchText(m.name) === foldedTrimmed
   );
   if (dup) {
     warnings.push(
@@ -235,7 +241,7 @@ export function savePriceLists(list: PriceList[]): void {
 
 export function isPriceListActiveAt(pl: PriceList, now: Date): boolean {
   if (!pl.active) return false;
-  const dateStr = now.toISOString().slice(0, 10);
+  const dateStr = dateKey(now);
   if (pl.validFrom && dateStr < pl.validFrom) return false;
   if (pl.validTo && dateStr > pl.validTo) return false;
   if (pl.days.length > 0 && !pl.days.includes(now.getDay())) return false;

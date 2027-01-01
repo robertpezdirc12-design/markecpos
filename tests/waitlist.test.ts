@@ -23,4 +23,8 @@ describe('waitlist stale labels', () => {
     expect(label).toContain('višje kot 120 min');
     expect(label).toContain('podatek star');
   });
+
+  it('handles invalid timestamps without rendering NaN', () => {
+    expect(formatWaitLabel('invalid-date', now)).toBe('Čas čakanja ni znan');
+  });
 });

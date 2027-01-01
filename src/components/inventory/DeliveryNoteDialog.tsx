@@ -2,6 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { FileText, Plus, Search, Trash2, X } from 'lucide-react';
 import { Category, DeliveryNoteDraftInput, MenuItem } from '../../types';
 import { StockScope, formatStockQty, isDrinkMenuItem, roundStockQty } from '../../lib/stock';
+import { matchesFoldedSearch } from '../../lib/search';
+import { formatCents, parseEurToCents } from '../../lib/totals';
+import { dateKey } from '../../lib/time';
 import { Modal } from '../Modal';
 
 interface DeliveryNoteLine {
@@ -52,7 +55,7 @@ export function DeliveryNoteDialog({
 
   useEffect(() => {
     if (!open) return;
-    const today = new Date().toISOString().split('T')[0];
+    const today = dateKey(new Date());
     const randSuffix = String(Math.floor(100 + Math.random() * 900));
     setSupplier(prefillSupplier || '');
     setDocNumber(`DOB-${today.slice(0, 4)}-${randSuffix}`);
@@ -84,25 +87,17 @@ export function DeliveryNoteDialog({
   }, [allItems, scope, categories]);
 
   const pickerResults = useMemo(() => {
-    const q = search.trim().toLowerCase();
     const list = scopedCatalog.filter((m) => {
       if (pickerFilter === 'raw' && m.category !== 'stock_raw') return false;
       if (pickerFilter === 'below_par' && (!m.trackStock || m.stockOnHand >= m.parLevel)) return false;
-      if (q) {
-        return (
-          m.name.toLowerCase().includes(q) ||
-          m.code.toLowerCase().includes(q) ||
-          m.description.toLowerCase().includes(q)
-        );
-      }
-      return true;
+      return matchesFoldedSearch(search, m.name, m.code, m.description);
     });
     return list
       .sort((a, b) => {
         const aRaw = a.category === 'stock_raw' ? 0 : 1;
         const bRaw = b.category === 'stock_raw' ? 0 : 1;
         if (aRaw !== bRaw) return aRaw - bRaw;
-        return a.name.localeCompare(b.name);
+        return a.name.localeCompare(b.name, 'sl');
       })
       .slice(0, 45);
   }, [scopedCatalog, search, pickerFilter]);
@@ -142,12 +137,12 @@ export function DeliveryNoteDialog({
     );
   };
 
-  const totalCostEur = useMemo(() => {
+  const totalCostCents = useMemo(() => {
     let sum = 0;
     for (const l of lines) {
-      const c = parseFloat(l.unitCostEur.replace(',', '.'));
-      if (Number.isFinite(c) && c > 0 && l.qty > 0) {
-        sum += c * l.qty;
+      const unitCents = parseEurToCents(l.unitCostEur);
+      if (Number.isFinite(unitCents) && unitCents > 0 && Number.isFinite(l.qty) && l.qty > 0) {
+        sum += Math.round(unitCents * l.qty);
       }
     }
     return sum;
@@ -167,9 +162,9 @@ export function DeliveryNoteDialog({
     }
 
     const parsedLines = validLines.map((l) => {
-      const parsedCost = parseFloat(l.unitCostEur.replace(',', '.'));
+      const parsedCostCents = parseEurToCents(l.unitCostEur);
       const unitCostCents =
-        Number.isFinite(parsedCost) && parsedCost > 0 ? Math.round(parsedCost * 100) : null;
+        Number.isFinite(parsedCostCents) && parsedCostCents > 0 ? parsedCostCents : null;
       return {
         menuItemId: l.menuItemId,
         qty: roundStockQty(l.qty),
@@ -180,7 +175,7 @@ export function DeliveryNoteDialog({
     onSubmitDeliveryNote({
       docNumber: docNumber.trim() || 'DOB',
       supplier: supplier.trim() || 'Dobavitelj',
-      docDate: docDate || new Date().toISOString().split('T')[0],
+      docDate: docDate || dateKey(new Date()),
       scope,
       note: note.trim(),
       lines: parsedLines,
@@ -367,9 +362,9 @@ export function DeliveryNoteDialog({
               <span className="text-[12px] font-semibold text-[#63635D]">
                 Postavke na dobavnici ({lines.length})
               </span>
-              {totalCostEur > 0 && (
+              {totalCostCents > 0 && (
                 <span className="text-[13px] font-bold text-[#282824] tabular-nums">
-                  Skupaj nabava: {totalCostEur.toFixed(2).replace('.', ',')} €
+                  Skupaj nabava: {formatCents(totalCostCents)}
                 </span>
               )}
             </div>
@@ -421,7 +416,8 @@ export function DeliveryNoteDialog({
                             aria-label={`Količina za ${it.name}`}
                             value={line.qty}
                             onChange={(e) => {
-                              const v = Math.max(0, Number(e.target.value));
+                              const rawNum = Number(e.target.value);
+                              const v = Number.isFinite(rawNum) ? Math.max(0, rawNum) : 0;
                               setLines((prev) =>
                                 prev.map((l) =>
                                   l.menuItemId === line.menuItemId ? { ...l, qty: v } : l

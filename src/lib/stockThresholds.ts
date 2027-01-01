@@ -1,4 +1,7 @@
 export function validateStockThresholds(onHand: number, parLevel: number, lowStockAt: number): string | null {
+  if (!Number.isFinite(onHand) || !Number.isFinite(parLevel) || !Number.isFinite(lowStockAt)) {
+    return 'Vrednosti zaloge morajo biti veljavna števila.';
+  }
   if (lowStockAt > parLevel) {
     return 'Prag opozorila ne sme biti višji od ciljne zaloge.';
   }

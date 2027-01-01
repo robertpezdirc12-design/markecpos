@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   FilePlus2,
@@ -10,7 +10,10 @@ import {
   Wallet,
 } from 'lucide-react';
 import { MenuItem, Order, RestaurantSettings } from '../../types';
-import { formatCents, parseEurToCents } from '../../lib/totals';
+import { formatCents, formatPercentSl, parseDecimalSl, parseEurToCents } from '../../lib/totals';
+import { pluralDays, pluralDeliveryNotes } from '../../lib/plural';
+import { dateKey, formatDateKeySl } from '../../lib/time';
+import { nextAnnualDocNumber } from '../../lib/receiptNumber';
 import { formatDateTime } from '../../storage';
 import { EInvoicePackageModal } from './EInvoicePackageModal';
 import {
@@ -48,7 +51,7 @@ export function ReceivablesTab({
           (o.settlementKind === 'delivery_note' && due > 0)
         ) && (o.serviceStatus === 'closed' || o.serviceStatus === 'served' || o.settlementKind === 'delivery_note');
       })
-      .sort((a, b) => a.openedAt.localeCompare(b.openedAt));
+      .sort((a, b) => (a.openedAt || '').localeCompare(b.openedAt || ''));
   }, [orders]);
 
   const totalOwedCents = useMemo(
@@ -116,13 +119,16 @@ export function ReceivablesTab({
             ) : (
               openReceivables.map((o) => {
                 const due = Math.max(0, (o.totalDueCents || 0) - (o.amountPaidCents || 0));
-                const daysOld = Math.floor((Date.now() - Date.parse(o.openedAt)) / 86400000);
+                const openedMs = Date.parse(o.openedAt);
+                const daysOld = Number.isFinite(openedMs)
+                  ? Math.max(0, Math.floor((Date.now() - openedMs) / 86400000))
+                  : 0;
                 return (
                   <tr key={o.id} className="hover:bg-[#F7F6F3]">
                     <td className="p-3 tabular-nums">
                       <div>{formatDateTime(o.closedAt || o.openedAt)}</div>
                       <div className={`text-[11px] ${daysOld > 14 ? 'text-[#AD3030] font-semibold' : 'text-[#63635D]'}`}>
-                        Starost: {daysOld} dni
+                        Starost: {daysOld} {pluralDays(daysOld)}
                       </div>
                     </td>
                     <td className="p-3 font-mono font-semibold">
@@ -151,6 +157,7 @@ export function ReceivablesTab({
                           <select
                             value={settleMethod}
                             onChange={(e) => setSettleMethod(e.target.value as 'cash' | 'card_demo')}
+                            aria-label="Način plačila terjatve"
                             className="h-[30px] px-2 rounded border border-[#DEDFD8] bg-white text-[12px]"
                           >
                             <option value="card_demo">Kartica / TRR</option>
@@ -222,6 +229,18 @@ export function ConsolidatedBillingTab({
   const [printPreviewOpen, setPrintPreviewOpen] = useState(false);
   const [eInvoiceModalOpen, setEInvoiceModalOpen] = useState(false);
 
+  useEffect(() => {
+    if (!printPreviewOpen || eInvoiceModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPrintPreviewOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [printPreviewOpen, eInvoiceModalOpen]);
+
   const deliveryOrders = useMemo(
     () =>
       orders.filter(
@@ -251,8 +270,9 @@ export function ConsolidatedBillingTab({
   const consolidatedOrder: Order | null = useMemo(() => {
     if (selectedOrders.length === 0) return null;
     const first = selectedOrders[0];
-    const nowIso = new Date().toISOString();
-    const docNum = `ZB-${nowIso.slice(0, 10).replace(/-/g, '')}-${selectedOrders.length}`;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const docNum = `ZB-${dateKey(now).replace(/-/g, '')}-${selectedOrders.length}`;
     const refList = selectedOrders.map((o) => o.orderNumber).join(', ');
     const combinedLines = selectedOrders.flatMap((o) =>
       o.lines
@@ -345,7 +365,7 @@ export function ConsolidatedBillingTab({
             onClick={() => {
               if (selectedOrders.length === 0) return;
               setPrintPreviewOpen(true);
-              onShowToast(`Pripravljen zbirni izpis za ${selectedOrders.length} dobavnic.`, 'success');
+              onShowToast(`Pripravljen zbirni izpis (${selectedOrders.length} ${pluralDeliveryNotes(selectedOrders.length)}).`, 'success');
             }}
             className="h-[38px] px-4 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] disabled:opacity-40 flex items-center gap-1.5"
           >
@@ -381,6 +401,7 @@ export function ConsolidatedBillingTab({
                       type="checkbox"
                       checked={selectedIds.includes(o.id)}
                       onChange={() => {}}
+                      aria-label={`Izberi dobavnico ${o.orderNumber}`}
                       className="w-4 h-4 accent-[#3D580B]"
                     />
                   </td>
@@ -400,10 +421,20 @@ export function ConsolidatedBillingTab({
       </div>
 
       {printPreviewOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPrintPreviewOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="consolidated-preview-title"
+            className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
             <div className="px-5 py-3.5 border-b border-[#DEDFD8] bg-[#F7F6F3] flex justify-between items-center no-print">
-              <h3 className="font-bold text-[16px]">Predogled zbirnega računa</h3>
+              <h3 id="consolidated-preview-title" className="font-bold text-[16px]">Predogled zbirnega računa</h3>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -460,7 +491,13 @@ export function ConsolidatedBillingTab({
                     {selectedOrders.map((o) => (
                       <tr key={o.id}>
                         <td className="p-2 border border-[#DEDFD8] font-mono">{o.orderNumber}</td>
-                        <td className="p-2 border border-[#DEDFD8] tabular-nums">{(o.closedAt || o.openedAt).slice(0, 10)}</td>
+                        <td className="p-2 border border-[#DEDFD8] tabular-nums">
+                          {(() => {
+                            const raw = o.closedAt || o.openedAt;
+                            const ms = Date.parse(raw);
+                            return Number.isFinite(ms) ? formatDateKeySl(dateKey(new Date(ms))) : '—';
+                          })()}
+                        </td>
                         <td className="p-2 border border-[#DEDFD8]">{o.buyerCompanyName || o.customerName || '—'}</td>
                         <td className="p-2 border border-[#DEDFD8] text-right tabular-nums">{formatCents(o.totalDueCents)}</td>
                       </tr>
@@ -502,12 +539,24 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
   const [showCreate, setShowCreate] = useState(false);
   const [previewQuote, setPreviewQuote] = useState<QuoteDocument | null>(null);
 
+  useEffect(() => {
+    if (!previewQuote) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setPreviewQuote(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [previewQuote]);
+
   const [kind, setKind] = useState<'quote' | 'advance'>('quote');
   const [customerName, setCustomerName] = useState('');
   const [customerTaxId, setCustomerTaxId] = useState('');
   const [validUntil, setValidUntil] = useState(() => {
     const d = new Date(Date.now() + 14 * 86400000);
-    return d.toISOString().slice(0, 10);
+    return dateKey(d);
   });
   const [lineName, setLineName] = useState('');
   const [lineQty, setLineQty] = useState('1');
@@ -523,11 +572,13 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
 
   const addDraftLine = () => {
     const priceCents = parseEurToCents(linePrice);
-    const qty = Math.max(0.01, Number.parseFloat(lineQty.replace(',', '.')) || 1);
-    if (!lineName.trim() || priceCents <= 0) {
-      onShowToast('Vnesite opis postavke in ceno.', 'error');
+    const parsedQty = parseDecimalSl(lineQty);
+    const qty = Number.isFinite(parsedQty) && parsedQty > 0 ? parsedQty : 1;
+    if (!lineName.trim() || !Number.isFinite(priceCents) || priceCents <= 0) {
+      onShowToast('Vnesite opis postavke in veljavno ceno.', 'error');
       return;
     }
+    const parsedTax = parseDecimalSl(lineTax);
     setDraftLines((prev) => [
       ...prev,
       {
@@ -535,7 +586,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
         name: lineName.trim(),
         qty,
         unitPriceCents: priceCents,
-        taxRate: Number.parseFloat(lineTax) || 9.5,
+        taxRate: Number.isFinite(parsedTax) && parsedTax >= 0 ? parsedTax : 9.5,
       },
     ]);
     setLineName('');
@@ -549,7 +600,11 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
       return;
     }
     const prefix = kind === 'quote' ? 'PR' : 'AV';
-    const docNum = `${prefix}-${new Date().getFullYear()}-${String(quotes.length + 1).padStart(3, '0')}`;
+    const docNum = nextAnnualDocNumber(
+      prefix,
+      new Date().getFullYear(),
+      quotes.map((q) => q.docNumber)
+    );
     const q: QuoteDocument = {
       id: `qt-${Date.now()}`,
       docNumber: docNum,
@@ -557,7 +612,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
       customerName: customerName.trim(),
       customerTaxId: customerTaxId.trim(),
       customerAddress: '',
-      issuedAt: new Date().toISOString().slice(0, 10),
+      issuedAt: dateKey(new Date()),
       validUntil,
       status: 'open',
       lines: draftLines,
@@ -600,6 +655,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
             <select
               value={kind}
               onChange={(e) => setKind(e.target.value as 'quote' | 'advance')}
+              aria-label="Tip dokumenta"
               className="h-[38px] px-3 rounded border border-[#DEDFD8] bg-white font-medium"
             >
               <option value="quote">Predračun (PR)</option>
@@ -607,18 +663,21 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
             </select>
             <input
               placeholder="Kupec / podjetje *"
+              aria-label="Kupec ali podjetje"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               className="h-[38px] px-3 rounded border border-[#DEDFD8]"
             />
             <input
               placeholder="DŠ kupca"
+              aria-label="Davčna številka kupca"
               value={customerTaxId}
               onChange={(e) => setCustomerTaxId(e.target.value)}
               className="h-[38px] px-3 rounded border border-[#DEDFD8] font-mono"
             />
             <input
               type="date"
+              aria-label="Velja do"
               value={validUntil}
               onChange={(e) => setValidUntil(e.target.value)}
               className="h-[38px] px-3 rounded border border-[#DEDFD8]"
@@ -628,18 +687,21 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
           <div className="flex flex-wrap gap-2 items-center bg-[#F7F6F3] p-3 rounded border border-[#DEDFD8]">
             <input
               placeholder="Opis postavke (npr. Pogostitev za 20 oseb)"
+              aria-label="Opis postavke"
               value={lineName}
               onChange={(e) => setLineName(e.target.value)}
               className="h-[36px] px-3 rounded border border-[#DEDFD8] bg-white flex-1 min-w-[200px]"
             />
             <input
               placeholder="Kol."
+              aria-label="Količina"
               value={lineQty}
               onChange={(e) => setLineQty(e.target.value)}
               className="h-[36px] px-2 w-16 rounded border border-[#DEDFD8] bg-white tabular-nums"
             />
             <input
               placeholder="Cena (€)"
+              aria-label="Cena v evrih"
               value={linePrice}
               onChange={(e) => setLinePrice(e.target.value)}
               className="h-[36px] px-2 w-24 rounded border border-[#DEDFD8] bg-white tabular-nums"
@@ -647,6 +709,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
             <select
               value={lineTax}
               onChange={(e) => setLineTax(e.target.value)}
+              aria-label="Stopnja DDV"
               className="h-[36px] px-2 rounded border border-[#DEDFD8] bg-white"
             >
               <option value="9.5">9,5 %</option>
@@ -667,7 +730,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
               {draftLines.map((l) => (
                 <div key={l.id} className="p-2.5 flex justify-between items-center">
                   <span>
-                    {l.name} · {l.qty}× ({l.taxRate}% DDV)
+                    {l.name} · {l.qty}× ({formatPercentSl(l.taxRate)} DDV)
                   </span>
                   <span className="font-semibold tabular-nums">
                     {formatCents(Math.round(l.qty * l.unitPriceCents))}
@@ -680,6 +743,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
           <div className="flex flex-wrap gap-3 justify-between items-center">
             <input
               placeholder="Opomba / pogoji plačila"
+              aria-label="Opomba ali pogoji plačila"
               value={note}
               onChange={(e) => setNote(e.target.value)}
               className="h-[38px] px-3 rounded border border-[#DEDFD8] flex-1 min-w-[200px]"
@@ -730,7 +794,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
                   <td className="p-3 font-mono font-semibold">{q.docNumber}</td>
                   <td className="p-3">{q.kind === 'quote' ? 'Predračun' : 'Avansni račun'}</td>
                   <td className="p-3">{q.customerName}</td>
-                  <td className="p-3 tabular-nums">{q.validUntil}</td>
+                  <td className="p-3 tabular-nums">{formatDateKeySl(q.validUntil)}</td>
                   <td className="p-3 text-right tabular-nums font-bold">{formatCents(totalOf(q))}</td>
                   <td className="p-3">
                     {q.status === 'converted' ? (
@@ -764,7 +828,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
                       type="button"
                       onClick={() => persist(quotes.filter((x) => x.id !== q.id))}
                       className="h-[30px] px-2 rounded border border-[#DEDFD8] bg-white text-[#AD3030] inline-flex items-center"
-                      aria-label="Izbriši"
+                      aria-label={`Izbriši dokument ${q.docNumber}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -777,10 +841,20 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
       </div>
 
       {previewQuote && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewQuote(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quote-preview-title"
+            className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden"
+          >
             <div className="px-5 py-3.5 border-b border-[#DEDFD8] bg-[#F7F6F3] flex justify-between items-center no-print">
-              <h3 className="font-bold text-[15px]">{previewQuote.docNumber}</h3>
+              <h3 id="quote-preview-title" className="font-bold text-[15px]">{previewQuote.docNumber}</h3>
               <div className="flex gap-2">
                 <button
                   type="button"
@@ -828,7 +902,7 @@ export function QuotesTab({ settings, onShowToast }: QuotesTabProps) {
                 <tbody>
                   {previewQuote.lines.map((l) => (
                     <tr key={l.id}>
-                      <td className="p-2 border border-[#DEDFD8]">{l.name} ({l.taxRate}%)</td>
+                      <td className="p-2 border border-[#DEDFD8]">{l.name} ({formatPercentSl(l.taxRate)})</td>
                       <td className="p-2 border border-[#DEDFD8] text-right tabular-nums">{l.qty}</td>
                       <td className="p-2 border border-[#DEDFD8] text-right tabular-nums">{formatCents(l.unitPriceCents)}</td>
                       <td className="p-2 border border-[#DEDFD8] text-right tabular-nums font-semibold">

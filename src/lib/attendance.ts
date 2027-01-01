@@ -7,6 +7,7 @@ import type {
   WorkTimeEntry,
   WorkTimeEntryType,
 } from '../types';
+import { parseDecimalSl } from './totals';
 
 const HOUR_MS = 3600 * 1000;
 const MIN_MS = 60 * 1000;
@@ -447,8 +448,9 @@ export function minutesToHours(minutes: number): number {
 }
 
 export function formatMinutesFriendly(minutes: number): string {
-  const sign = minutes < 0 ? '−' : '';
-  const abs = Math.abs(Math.round(Number(minutes) || 0));
+  const rounded = Math.round(Number(minutes) || 0);
+  const sign = rounded < 0 ? '−' : '';
+  const abs = Math.abs(rounded);
   const h = Math.floor(abs / 60);
   const m = abs % 60;
   if (h === 0) return `${sign}${m} min`;
@@ -457,8 +459,8 @@ export function formatMinutesFriendly(minutes: number): string {
 }
 
 export function parseHoursMinutesToMinutes(hours: string, minutes: string): number {
-  const h = Number(String(hours || '0').replace(',', '.'));
-  const m = Number(String(minutes || '0').replace(',', '.'));
+  const h = parseDecimalSl(hours);
+  const m = parseDecimalSl(minutes);
   const hh = Number.isFinite(h) ? h : 0;
   const mm = Number.isFinite(m) ? m : 0;
   return Math.round(hh * 60 + mm);
@@ -608,7 +610,8 @@ export function computeLeaveBalance(params: {
     grantedMinutes: granted,
     usedMinutes: used,
     remainingMinutes: remaining,
-    remainingDays: Number((remaining / 60 / eff.normHours).toFixed(2)),
+    remainingDays:
+      eff.normHours > 0 ? Number((remaining / 60 / eff.normHours).toFixed(2)) : 0,
     normHours: eff.normHours,
     year,
   };
@@ -807,7 +810,8 @@ export function buildMonthlyAccountingRows(params: {
       overtimePaidMinutes += Math.abs(Number(entry.minutes) || 0);
     }
     const expectedMinutes = getExpectedWorkingMinutesForMonth(op, year, month);
-    const days = (min: number) => Number((min / normMinutes).toFixed(2));
+    const days = (min: number) =>
+      normMinutes > 0 ? Number((min / normMinutes).toFixed(2)) : 0;
     rows.push({
       operatorId: op.id,
       operatorName: op.name,

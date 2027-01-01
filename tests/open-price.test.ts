@@ -12,6 +12,7 @@ describe('open price limit', () => {
     const result = validateOpenPrice('1.000,00');
     expect(result.ok).toBe(false);
     expect(result.error).toContain('999,99');
+    expect(result.error).toContain('presega');
   });
 
   it('rejects 999.999.999 without a decimal separator', () => {
@@ -19,7 +20,9 @@ describe('open price limit', () => {
     expect(result.ok).toBe(false);
   });
 
-  it('rejects zero', () => {
+  it('rejects zero and non-numeric strings', () => {
     expect(validateOpenPrice('0,00').ok).toBe(false);
+    expect(validateOpenPrice('abc').ok).toBe(false);
+    expect(validateOpenPrice('').ok).toBe(false);
   });
 });

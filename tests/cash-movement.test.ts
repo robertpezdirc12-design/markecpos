@@ -43,4 +43,15 @@ describe('cash movement limit', () => {
     });
     expect(result.ok).toBe(false);
   });
+
+  it('rejects zero or NaN amount with corrected Slovenian message', () => {
+    const result = validateCashMovement({
+      type: 'paid_in',
+      amountCents: Number.NaN,
+      availableCents: 10000,
+      isOpen: true,
+    });
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe('Vnesite veljaven pozitiven znesek.');
+  });
 });

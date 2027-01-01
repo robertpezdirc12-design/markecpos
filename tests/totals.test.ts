@@ -3,6 +3,10 @@ import {
   recalculateOrderTotals,
   formatCents,
   formatDiscountCents,
+  formatFixedSl,
+  formatNumberSl,
+  formatPercentSl,
+  parseDecimalSl,
 } from '../src/lib/totals';
 import { makeLine, makeOrder, makeSettings, makeMenuItem } from './fixtures';
 
@@ -119,5 +123,38 @@ describe('recalculateOrderTotals – račun', () => {
       it('prikazuje 0,00 € brez predznaku', () => {
         expect(formatCents(0)).toBe('0,00 €');
         expect(formatDiscountCents(0)).toBe('0,00 €');
+      });
+    });
+
+    describe('formatNumberSl / formatPercentSl – slovenska decimalna vejica', () => {
+      it('oblikuje decimalna števila in stopnje DDV z vejico', () => {
+        expect(formatNumberSl(9.5)).toBe('9,5');
+        expect(formatNumberSl(22)).toBe('22');
+        expect(formatNumberSl(Number.NaN)).toBe('0');
+        expect(formatPercentSl(9.5)).toBe('9,5 %');
+        expect(formatPercentSl(22)).toBe('22 %');
+        expect(formatFixedSl(8.5)).toBe('8,50');
+        expect(formatFixedSl(160)).toBe('160,00');
+        expect(formatFixedSl(Number.NaN)).toBe('0,00');
+      });
+
+      it('zaokroži decimalne količine na cele cente in razčleni oba formata ločil tisočic', () => {
+        const order = makeOrder({
+          lines: [
+            makeLine({
+              menuItemId: 'item-1',
+              unitPriceCentsSnapshot: 1000,
+              quantity: 1.15,
+              lineTotalCents: 0,
+            }),
+          ],
+        });
+        const result = recalculateOrderTotals(order, makeSettings(), menuMap);
+        expect(result.lines[0].lineTotalCents).toBe(1150);
+        expect(result.subtotalCents).toBe(1150);
+        expect(result.totalDueCents).toBe(1150);
+
+        expect(parseDecimalSl('1.234,56')).toBe(1234.56);
+        expect(parseDecimalSl('1,234.56')).toBe(1234.56);
       });
     });

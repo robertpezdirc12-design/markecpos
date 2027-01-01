@@ -2,6 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { formatCents } from '../../lib/totals';
+import { pluralInvoices } from '../../lib/plural';
 
 export interface BarDatum {
   label: string;
@@ -141,7 +142,9 @@ export function BarChart({ data, height = 240, title, desc }: BarChartProps) {
           style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
         >
           {data[hoveredIdx].tooltipTitle} · {formatCents(data[hoveredIdx].valueCents)}
-          {data[hoveredIdx].checks !== undefined ? ` · ${data[hoveredIdx].checks} računov` : ''}
+          {data[hoveredIdx].checks !== undefined
+            ? ` · ${data[hoveredIdx].checks} ${pluralInvoices(data[hoveredIdx].checks!)}`
+            : ''}
         </div>
       )}
     </div>

@@ -21,7 +21,7 @@ import {
   StockLogEntry,
   WaitlistEntry,
 } from './types';
-import { recalculateOrderTotals } from './lib/totals';
+import { formatCents, recalculateOrderTotals } from './lib/totals';
 import { addDays, dateKey } from './lib/time';
 import { HOSPITALITY_EXTRA_ITEMS } from './catalogDrinks';
 import { HOSPITALITY_FOOD_ITEMS } from './catalogFood';
@@ -1307,7 +1307,7 @@ export function buildSeed(now: Date): {
         { timestamp: openIso, description: 'Naročilo odprto', operatorName: op.name },
         {
           timestamp: payIso,
-          description: `Plačano ${(order.totalDueCents / 100).toFixed(2)} € (${payLabel})`,
+          description: `Plačano ${formatCents(order.totalDueCents)} (${payLabel})`,
           operatorName: op.name,
         },
         { timestamp: closeIso, description: 'Naročilo zaključeno', operatorName: op.name },

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldSearchText, orderMatchesSearch } from '../src/lib/search';
+import { foldSearchText, matchesFoldedSearch, orderMatchesSearch } from '../src/lib/search';
 import { makeLine, makeOrder } from './fixtures';
 
 describe('foldSearchText – obvladovanje diakritike', () => {
@@ -56,5 +56,18 @@ describe('orderMatchesSearch – iskanje v naročilih', () => {
   it('prazna poizvedba ni filter', () => {
     const order = makeOrder({ lines: [makeLine({ nameSnapshot: 'Pizza' })] });
     expect(orderMatchesSearch(order, '   ')).toBe(true);
+  });
+});
+
+describe('matchesFoldedSearch – splošno iskanje brez šumnikov', () => {
+  it('najde stranko in artikel ne glede na šumnike in velike črke', () => {
+    expect(matchesFoldedSearch('potocnik', 'Eva Potočnik', '040 778 994')).toBe(true);
+    expect(matchesFoldedSearch('kovac luka', 'Luka Kovač', 'Dobavnica #12')).toBe(true);
+    expect(matchesFoldedSearch('cevapcici zara', 'Čevapčiči z žara', 'GLV-12')).toBe(true);
+  });
+
+  it('zavrne neujemanje in sprejme prazno poizvedbo', () => {
+    expect(matchesFoldedSearch('pizza', 'Čevapčiči v lepinji')).toBe(false);
+    expect(matchesFoldedSearch('   ', 'Karkoli')).toBe(true);
   });
 });

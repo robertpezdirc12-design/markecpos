@@ -91,7 +91,7 @@ export function buildOperatorSalesRows(orders: Order[]): OperatorSalesRow[] {
   for (const row of rows) {
     row.avgCheckCents = row.checks > 0 ? Math.round(row.netCents / row.checks) : 0;
   }
-  return rows.sort((a, b) => b.netCents - a.netCents || a.operatorName.localeCompare(b.operatorName));
+  return rows.sort((a, b) => b.netCents - a.netCents || a.operatorName.localeCompare(b.operatorName, 'sl'));
 }
 
 export interface ReasonRow {
@@ -389,7 +389,11 @@ export function computePeriodReport(
   const totalCollectedCents = netCents + serviceChargeCents;
   const avgCheckCents = checks > 0 ? Math.round(netCents / checks) : 0;
   const avgCoverCents = covers > 0 ? Math.round(netCents / covers) : 0;
-  const tableTurns = Number((dineInChecks / (tableCount * daysCount)).toFixed(1));
+  const safeDays = daysCount > 0 ? daysCount : 1;
+  const tableTurns =
+    tableCount > 0 && daysCount > 0
+      ? Number((dineInChecks / (tableCount * daysCount)).toFixed(1))
+      : 0;
   const netTendersCents = cardPaymentsCents + cashPaymentsCents - refundsCents;
 
   const hourly: HourlyBucket[] = [];
@@ -397,7 +401,7 @@ export function computePeriodReport(
     const b = hourlyMap.get(h)!;
     hourly.push({
       hour: h,
-      avgNetCents: Math.round(b.netCents / daysCount),
+      avgNetCents: Math.round(b.netCents / safeDays),
       totalNetCents: b.netCents,
       checks: b.checks,
     });
@@ -664,33 +668,53 @@ export function generateReportCSV(
   ];
 
   const rows: string[][] = [];
-  let cursor = fromKey;
-  let guard = 0;
-  while (cursor <= toKey && guard < 60) {
-    const r = computePeriodReport(allOrders, cursor, cursor, menuItems, categories);
-    rows.push([
-      cursor,
-      String(r.checks),
-      String(r.covers),
-      (r.grossCents / 100).toFixed(2),
-      (r.happyHourCents / 100).toFixed(2),
-      (r.itemDiscountCents / 100).toFixed(2),
-      (r.compCents / 100).toFixed(2),
-      (r.orderDiscountCents / 100).toFixed(2),
-      (r.netCents / 100).toFixed(2),
-      (r.taxCents / 100).toFixed(2),
-      (r.serviceChargeCents / 100).toFixed(2),
-      (r.cashPaymentsCents / 100).toFixed(2),
-      (r.cardPaymentsCents / 100).toFixed(2),
-      (r.refundsCents / 100).toFixed(2),
-      String(r.voidsCount),
-      (r.voidsCents / 100).toFixed(2),
-    ]);
-    cursor = addDaysKey(cursor, 1);
-    guard++;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fromKey) && /^\d{4}-\d{2}-\d{2}$/.test(toKey)) {
+    let cursor = fromKey;
+    let guard = 0;
+    while (cursor <= toKey && guard < 60) {
+      const r = computePeriodReport(allOrders, cursor, cursor, menuItems, categories);
+      rows.push([
+        cursor,
+        String(r.checks),
+        String(r.covers),
+        (r.grossCents / 100).toFixed(2),
+        (r.happyHourCents / 100).toFixed(2),
+        (r.itemDiscountCents / 100).toFixed(2),
+        (r.compCents / 100).toFixed(2),
+        (r.orderDiscountCents / 100).toFixed(2),
+        (r.netCents / 100).toFixed(2),
+        (r.taxCents / 100).toFixed(2),
+        (r.serviceChargeCents / 100).toFixed(2),
+        (r.cashPaymentsCents / 100).toFixed(2),
+        (r.cardPaymentsCents / 100).toFixed(2),
+        (r.refundsCents / 100).toFixed(2),
+        String(r.voidsCount),
+        (r.voidsCents / 100).toFixed(2),
+      ]);
+      const next = addDaysKey(cursor, 1);
+      if (next <= cursor) break;
+      cursor = next;
+      guard++;
+    }
   }
 
-  return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  return [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) => r.map(escapeCsvCell).join(',')),
+  ].join('\n');
+}
+
+export function sanitizeCsvValue(value: string): string {
+  const isNumeric = /^-?\d+(?:[.,]\d+)?$/.test(value);
+  return !isNumeric && /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+function escapeCsvCell(value: string): string {
+  const safe = sanitizeCsvValue(value);
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
 }
 
 /** CSV izvoz zbirnega poročila po operaterjih za izbrano obdobje. */
@@ -719,5 +743,9 @@ export function generateOperatorReportCSV(
     (r.refundsCents / 100).toFixed(2),
     (r.avgCheckCents / 100).toFixed(2),
   ]);
-  return [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  return [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) => r.map(escapeCsvCell).join(',')),
+  ].join('\n');
 }
+

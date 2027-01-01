@@ -17,19 +17,19 @@ export const PERMISSION_META: Record<PermissionKey, { label: string; description
   },
   reports: {
     label: 'Poročila in pregledi',
-    description: 'Dostop do zavitka Poročila (promet, poročila po operaterjih).',
+    description: 'Dostop do zavihka Poročila (promet, poročila po operaterjih).',
   },
   discounts: {
     label: 'Popusti na postavke',
-    description: 'Vnešanje popusta na posamezno postavko z razlogom.',
+    description: 'Vnašanje popusta na posamezno postavko z razlogom.',
   },
   comps: {
-    label: 'Gratis / osebja',
+    label: 'Gratis / za osebje',
     description: 'Izdaja gratis postavk (comp) z razlogom.',
   },
   priceOverride: {
     label: 'Vnos cene ob prodaji',
-    description: 'Vnos lastne cene za artikle z ceno ob prodaji (npr. povratni bon).',
+    description: 'Vnos lastne cene za artikle s ceno ob prodaji (npr. povratni bon).',
   },
   transferOrders: {
     label: 'Prenos naročil',
@@ -56,12 +56,12 @@ export const PERMISSION_META: Record<PermissionKey, { label: string; description
     description: 'Dodajanje, urejanje in arhiviranje jedi v Jedilniku.',
   },
   discountManage: {
-    label: 'Upravljanje z popusti',
+    label: 'Upravljanje s popusti',
     description: 'Urejanje in brisanje pravil vesele ure ter drugih popustov.',
   },
   customerManage: {
     label: 'Stranke in osebni podatki',
-    description: 'Obravnava strank, njihovih osebnih podatkov in zgodove naročil.',
+    description: 'Obravnava strank, njihovih osebnih podatkov in zgodovine naročil.',
   },
   shiftManage: {
     label: 'Izmene in premiki gotovine',

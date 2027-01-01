@@ -2,6 +2,7 @@
 // po vzoru Microgramm Advantik v3.1 (navodila za izdajo eRačuna) ter EN 16931 / e-SLOG 2.0.
 
 import { Order, RestaurantSettings } from '../types';
+import { dateKey } from './time';
 
 export type EInvoiceProvider = 'mservis' | 'nlb_proklik' | 'dh' | 'ujp' | 'generic';
 
@@ -100,7 +101,12 @@ const ISSUER_KEY = 'markecpos_office_einvoice_issuer_v1';
 const CUSTOMER_META_KEY = 'markecpos_office_customer_einvoice_v1';
 const LOG_KEY = 'markecpos_office_einvoice_log_v1';
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function readJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
@@ -111,6 +117,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson<T>(key: string, value: T): void {
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -161,7 +168,8 @@ export const DEFAULT_CUSTOMER_EINVOICE_META: CustomerEInvoiceMeta = {
 export function loadIssuerEInvoiceSettings(
   fallbackSettings?: RestaurantSettings
 ): EInvoiceIssuerSettings {
-  const saved = readJson<Partial<EInvoiceIssuerSettings>>(ISSUER_KEY, {});
+  const parsed = readJson<unknown>(ISSUER_KEY, {});
+  const saved = isPlainObject(parsed) ? (parsed as Partial<EInvoiceIssuerSettings>) : {};
   return {
     ...DEFAULT_ISSUER_SETTINGS,
     vatId: fallbackSettings?.receiptTaxId || '',
@@ -181,7 +189,8 @@ export function saveIssuerEInvoiceSettings(data: EInvoiceIssuerSettings): void {
 }
 
 export function loadCustomerEInvoiceMap(): Record<string, CustomerEInvoiceMeta> {
-  return readJson<Record<string, CustomerEInvoiceMeta>>(CUSTOMER_META_KEY, {});
+  const parsed = readJson<unknown>(CUSTOMER_META_KEY, {});
+  return isPlainObject(parsed) ? (parsed as Record<string, CustomerEInvoiceMeta>) : {};
 }
 
 export function getCustomerEInvoiceMeta(customerId?: string | null): CustomerEInvoiceMeta | null {
@@ -201,7 +210,8 @@ export function saveCustomerEInvoiceMeta(
 }
 
 export function loadEInvoiceLog(): EInvoiceLogEntry[] {
-  return readJson<EInvoiceLogEntry[]>(LOG_KEY, []);
+  const parsed = readJson<unknown>(LOG_KEY, []);
+  return Array.isArray(parsed) ? (parsed as EInvoiceLogEntry[]) : [];
 }
 
 export function appendEInvoiceLog(entry: Omit<EInvoiceLogEntry, 'id' | 'exportedAt'>): EInvoiceLogEntry {
@@ -294,14 +304,15 @@ export function isValidIban(raw: string): boolean {
 }
 
 export function computeDueDateIso(issueDateIso: string, dueDays: number): string {
+  const safeDays = Number.isFinite(dueDays) ? Math.max(0, Math.round(dueDays)) : 0;
   const base = issueDateIso ? new Date(issueDateIso) : new Date();
   if (Number.isNaN(base.getTime())) {
     const fallback = new Date();
-    fallback.setDate(fallback.getDate() + Math.max(0, dueDays));
-    return fallback.toISOString().slice(0, 10);
+    fallback.setDate(fallback.getDate() + safeDays);
+    return dateKey(fallback);
   }
-  base.setDate(base.getDate() + Math.max(0, dueDays));
-  return base.toISOString().slice(0, 10);
+  base.setDate(base.getDate() + safeDays);
+  return dateKey(base);
 }
 
 function calcMod11CheckDigit(digits: string): number {
@@ -406,7 +417,7 @@ export function validateEInvoiceReadiness(
     if (bIban && !isValidIban(bIban)) {
       warnings.push('IBAN kupca ni veljaven (kontrolna vsota MOD 97).');
     } else if (!bIban && buyerReceivesEInvoice) {
-      warnings.push('Kupec nima vnesenega IBAN računa (zahteva jo večina e-poti, npr. M servis).');
+      warnings.push('Kupec nima vnesenega IBAN računa (zahteva ga večina e-poti, npr. M servis).');
     }
 
     if (!buyerMeta.postalCode.trim() || !buyerMeta.city.trim()) {
@@ -425,7 +436,8 @@ export function validateEInvoiceReadiness(
 }
 
 /**
- * Sestavi uradno vsebino slovenske plačilne kode UPN QR (19 vrstic, UTF-8).
+ * Sestavi vsebino slovenske plačilne kode UPN QR (19 podatkovnih vrstic + 20. vrstica kontrolna vsota, vsaka z LF).
+ * Opomba ZBS: uradni skenerji uporabljajo kodno tabelo ISO-8859-2 (ECI 000004).
  */
 export function buildUpnQrPayload(params: {
   payerName: string;
@@ -441,7 +453,10 @@ export function buildUpnQrPayload(params: {
   recipientStreet: string;
   recipientCityPostal: string;
 }): string {
-  const amountDigits = String(Math.max(0, Math.round(params.amountCents))).padStart(11, '0');
+  const safeAmountCents = Number.isFinite(params.amountCents)
+    ? Math.max(0, Math.round(params.amountCents))
+    : 0;
+  const amountDigits = String(safeAmountCents).padStart(11, '0');
   const dueParts = params.dueDateIso.split('-');
   const dueFormatted =
     dueParts.length === 3 ? `${dueParts[2]}.${dueParts[1]}.${dueParts[0]}` : '';
@@ -472,5 +487,5 @@ export function buildUpnQrPayload(params: {
 
   const body = lines.join('\n') + '\n';
   const checksum = String(body.length).padStart(3, '0');
-  return body + checksum;
+  return body + checksum + '\n';
 }

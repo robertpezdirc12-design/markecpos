@@ -7,6 +7,7 @@ const PORT = 3000;
 
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   app.use(express.json({ limit: '512kb' }));
 
   // All fiscal endpoints live in api/_lib/fiscalApiHandlers.ts and are shared with the Vercel Function (api/fiscal/[...path].ts)

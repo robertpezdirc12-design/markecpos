@@ -19,6 +19,7 @@ export const ACCOUNTING_PRESET_LABELS: Record<AccountingPreset, string> = {
 };
 
 function centsToNum(cents: number): number {
+  if (!Number.isFinite(cents)) return 0;
   return Number((cents / 100).toFixed(2));
 }
 
@@ -246,14 +247,15 @@ export function exportReceivedDeliveriesForAccountingXlsx(
   ];
 
   for (const d of list) {
-    const byAccNet = new Map<string, number>();
-    let docVatTotal = 0;
-    let docGrossTotal = 0;
+    const byAccNetCents = new Map<string, number>();
+    let docVatCents = 0;
+    let docGrossCents = 0;
 
     for (const line of d.lines) {
       const menuItem = byId.get(line.menuItemId);
       const account = itemAccountMap[line.menuItemId] || suggestAccountForItem(menuItem);
-      const lineTotal = centsToNum(line.lineTotalCents || 0);
+      const lineTotalCents = Number.isFinite(line.lineTotalCents) ? Math.round(line.lineTotalCents!) : 0;
+      const lineTotal = centsToNum(lineTotalCents);
       const metaVat = articleMetaMap[line.menuItemId]?.inputVatRate;
       const vatRate =
         metaVat !== undefined
@@ -263,12 +265,12 @@ export function exportReceivedDeliveriesForAccountingXlsx(
           : menuItem?.taxCategory === 'standard'
           ? 22
           : 9.5;
-      const net = vatRate > 0 ? Number((lineTotal / (1 + vatRate / 100)).toFixed(2)) : lineTotal;
-      const vat = Number((lineTotal - net).toFixed(2));
+      const netCents = vatRate > 0 ? Math.round(lineTotalCents / (1 + vatRate / 100)) : lineTotalCents;
+      const vatCents = lineTotalCents - netCents;
 
-      byAccNet.set(account, (byAccNet.get(account) || 0) + net);
-      docVatTotal += vat;
-      docGrossTotal += lineTotal;
+      byAccNetCents.set(account, (byAccNetCents.get(account) || 0) + netCents);
+      docVatCents += vatCents;
+      docGrossCents += lineTotalCents;
 
       rows.push([
         d.docDate,
@@ -280,32 +282,32 @@ export function exportReceivedDeliveriesForAccountingXlsx(
         centsToNum(line.unitCostCents || 0),
         lineTotal,
         vatRate,
-        net,
-        vat,
+        centsToNum(netCents),
+        centsToNum(vatCents),
         account,
         '2200',
         headerPrefix,
       ]);
     }
-    for (const [acc, val] of byAccNet.entries()) {
+    for (const [acc, valCents] of byAccNetCents.entries()) {
       journalRows.push([
         d.docDate,
         d.docNumber,
         d.supplier,
         acc,
         'Nabava materiala/blaga (neto)',
-        Number(val.toFixed(2)),
+        centsToNum(valCents),
         0,
       ]);
     }
-    if (docVatTotal > 0) {
+    if (docVatCents !== 0) {
       journalRows.push([
         d.docDate,
         d.docNumber,
         d.supplier,
         '1600',
         'Vstopni DDV',
-        Number(docVatTotal.toFixed(2)),
+        centsToNum(docVatCents),
         0,
       ]);
     }
@@ -316,7 +318,7 @@ export function exportReceivedDeliveriesForAccountingXlsx(
       '2200',
       'Obveznost do dobavitelja',
       0,
-      Number(docGrossTotal.toFixed(2)),
+      centsToNum(docGrossCents),
     ]);
   }
 

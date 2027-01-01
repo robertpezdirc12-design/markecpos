@@ -5,7 +5,7 @@
  * pokliče noteCloudWriteStarted(), v primeru napake pa noteCloudWriteFailed().
  * Uspešno lokalno pisanje števca NE zmanjša — zmanjša ga šele markServerSynced(),
  * ki ga sproži onSnapshotsInSync (Firestore tako potrdi, da so vsi lokalni
- * zapiri prisli na strežnik). Ko je povezava izpadena, zapisi ostanejo v lokalni
+ * zapisi prišli na strežnik). Ko je povezava izpadla, zapisi ostanejo v lokalni
  * vrsti (persistentLocalCache) in se samodejno pošljejo ob vrnitvi povezave —
  * števec zato ostane dvignjen in pasica kaže, koliko sprememb čaka.
  */
@@ -71,7 +71,7 @@ export function noteCloudWriteFailed(): void {
   }
 }
 
-/** Firestore potrjuje, da so vsi lokalni zapiri prisli na strežnik (onSnapshotsInSync). */
+/** Firestore potrjuje, da so vsi lokalni zapisi prišli na strežnik (onSnapshotsInSync). */
 export function markServerSynced(): void {
   if (online && pendingWrites > 0) {
     pendingWrites = 0;

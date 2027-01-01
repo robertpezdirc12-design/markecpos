@@ -10,6 +10,10 @@ import {
   saveSuppliers,
 } from '../../lib/officeStore';
 import { formatCents } from '../../lib/totals';
+import { pluralDays } from '../../lib/plural';
+import { foldSearchText, matchesFoldedSearch } from '../../lib/search';
+import { formatDateKeySl } from '../../lib/time';
+import { Modal } from '../Modal';
 
 interface SuppliersTabProps {
   deliveryNotes: DeliveryNote[];
@@ -42,7 +46,7 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
   const statsByName = useMemo(() => {
     const map = new Map<string, { count: number; totalCents: number; lastDate: string }>();
     for (const d of deliveryNotes) {
-      const key = d.supplier.trim().toLowerCase();
+      const key = foldSearchText(d.supplier.trim());
       const prev = map.get(key) || { count: 0, totalCents: 0, lastDate: '' };
       map.set(key, {
         count: prev.count + 1,
@@ -54,13 +58,9 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
   }, [deliveryNotes]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return suppliers;
-    return suppliers.filter(
-      (s) =>
-        s.name.toLowerCase().includes(q) ||
-        s.taxId.toLowerCase().includes(q) ||
-        s.email.toLowerCase().includes(q)
+    if (!search.trim()) return suppliers;
+    return suppliers.filter((s) =>
+      matchesFoldedSearch(search, s.name, s.taxId, s.email, s.address)
     );
   }, [suppliers, search]);
 
@@ -133,6 +133,7 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
           <Search className="w-4 h-4 text-[#63635D] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
+            aria-label="Išči dobavitelja"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Išči dobavitelja, DŠ ali e-pošto..."
@@ -170,7 +171,7 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
               </tr>
             ) : (
               filtered.map((s) => {
-                const st = statsByName.get(s.name.trim().toLowerCase());
+                const st = statsByName.get(foldSearchText(s.name.trim()));
                 return (
                   <tr key={s.id} className="hover:bg-[#F7F6F3]">
                     <td className="p-3">
@@ -189,14 +190,14 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
                       <div className="text-[#63635D]">{s.email || '—'}</div>
                     </td>
                     <td className="p-3 text-[12px] tabular-nums">
-                      <span className="font-mono font-semibold">{s.defaultAccount}</span> · {s.paymentDays} dni
+                      <span className="font-mono font-semibold">{s.defaultAccount}</span> · {s.paymentDays} {pluralDays(s.paymentDays)}
                     </td>
                     <td className="p-3 text-right tabular-nums">
                       {st ? (
                         <>
                           <div className="font-semibold">{formatCents(st.totalCents)}</div>
                           <div className="text-[11px] text-[#63635D]">
-                            {st.count} dob. · zadnja {st.lastDate}
+                            {st.count} dob. · zadnja {formatDateKeySl(st.lastDate)}
                           </div>
                         </>
                       ) : (
@@ -216,7 +217,7 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
                         type="button"
                         onClick={() => handleDelete(s.id)}
                         className="h-[32px] px-2 rounded border border-[#DEDFD8] bg-white text-[#AD3030] hover:bg-[#FDECEC] inline-flex items-center"
-                        aria-label="Izbriši"
+                        aria-label={`Izbriši dobavitelja ${s.name}`}
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -229,16 +230,21 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
         </table>
       </div>
 
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-lg p-6 flex flex-col gap-4">
+      <Modal
+        open={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        titleId="supplier-modal-title"
+        maxWidthClass="max-w-lg"
+      >
+        <div className="p-6 flex flex-col gap-4 overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="text-[17px] font-bold text-[#282824]">
+              <h3 id="supplier-modal-title" className="text-[17px] font-bold text-[#282824]">
                 {editing ? 'Uredi dobavitelja' : 'Nov dobavitelj'}
               </h3>
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
+                aria-label="Zapri okno"
                 className="text-[#63635D] hover:text-[#282824]"
               >
                 ✕
@@ -347,9 +353,8 @@ export function SuppliersTab({ deliveryNotes, onShowToast }: SuppliersTabProps) 
                 Shrani
               </button>
             </div>
-          </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

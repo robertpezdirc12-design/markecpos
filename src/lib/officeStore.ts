@@ -3,6 +3,7 @@
 // v polno varnostno kopijo (src/lib/backup.ts).
 
 import { DeliveryNote, MenuItem } from '../types';
+import { foldSearchText } from './search';
 
 export interface VkrEntry {
   id: string;
@@ -13,7 +14,7 @@ export interface VkrEntry {
   amountCents: number;
   buyerTaxId?: string;
   reason: string;
-  fiscalizedAt?: string | null; // YYYY-MM-DD (obveza v 10 dneh)
+  fiscalizedAt?: string | null; // YYYY-MM-DD (ZDavPR 10. čl.: 2 del. dneva ob okvari; 11. čl.: do 10. v naslednjem mesecu)
   note?: string;
 }
 
@@ -142,7 +143,12 @@ export const WRITE_OFF_REASON_LABELS: Record<WriteOffReason, string> = {
   drugo: 'Drugo',
 };
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function readJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
@@ -154,6 +160,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson<T>(key: string, value: T): void {
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -162,14 +169,16 @@ function writeJson<T>(key: string, value: T): void {
 }
 
 export function loadVkrEntries(): VkrEntry[] {
-  return readJson<VkrEntry[]>(OFFICE_KEYS.VKR, []);
+  const parsed = readJson<unknown>(OFFICE_KEYS.VKR, []);
+  return Array.isArray(parsed) ? (parsed as VkrEntry[]) : [];
 }
 export function saveVkrEntries(entries: VkrEntry[]): void {
   writeJson(OFFICE_KEYS.VKR, entries);
 }
 
 export function loadSuppliers(): SupplierRecord[] {
-  return readJson<SupplierRecord[]>(OFFICE_KEYS.SUPPLIERS, []);
+  const parsed = readJson<unknown>(OFFICE_KEYS.SUPPLIERS, []);
+  return Array.isArray(parsed) ? (parsed as SupplierRecord[]) : [];
 }
 export function saveSuppliers(list: SupplierRecord[]): void {
   writeJson(OFFICE_KEYS.SUPPLIERS, list);
@@ -179,10 +188,10 @@ export function mergeSuppliersFromDeliveries(
   existing: SupplierRecord[],
   deliveries: DeliveryNote[]
 ): SupplierRecord[] {
-  const byName = new Map(existing.map((s) => [s.name.trim().toLowerCase(), s]));
+  const byName = new Map(existing.map((s) => [foldSearchText(s.name), s]));
   let changed = false;
   for (const d of deliveries) {
-    const key = d.supplier.trim().toLowerCase();
+    const key = foldSearchText(d.supplier);
     if (!key || byName.has(key)) continue;
     byName.set(key, {
       id: `sup-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -205,15 +214,18 @@ export function mergeSuppliersFromDeliveries(
 }
 
 export function loadChartOfAccounts(): ChartAccount[] {
-  const saved = readJson<ChartAccount[]>(OFFICE_KEYS.ACCOUNTS, []);
-  return saved.length > 0 ? saved : DEFAULT_CHART_OF_ACCOUNTS;
+  const saved = readJson<unknown>(OFFICE_KEYS.ACCOUNTS, []);
+  return Array.isArray(saved) && saved.length > 0
+    ? (saved as ChartAccount[])
+    : DEFAULT_CHART_OF_ACCOUNTS;
 }
 export function saveChartOfAccounts(list: ChartAccount[]): void {
   writeJson(OFFICE_KEYS.ACCOUNTS, list);
 }
 
 export function loadItemAccountMap(): Record<string, string> {
-  return readJson<Record<string, string>>(OFFICE_KEYS.ITEM_ACCOUNTS, {});
+  const parsed = readJson<unknown>(OFFICE_KEYS.ITEM_ACCOUNTS, {});
+  return isPlainObject(parsed) ? (parsed as Record<string, string>) : {};
 }
 export function saveItemAccountMap(map: Record<string, string>): void {
   writeJson(OFFICE_KEYS.ITEM_ACCOUNTS, map);
@@ -221,15 +233,20 @@ export function saveItemAccountMap(map: Record<string, string>): void {
 
 export function suggestAccountForItem(item: MenuItem | undefined): string {
   if (!item) return '4000';
-  const cat = (item.category || '').toLowerCase();
+  const cat = foldSearchText(item.category || '');
   if (
     cat.includes('drink') ||
     cat.includes('pija') ||
     cat.includes('beer') ||
+    cat.includes('pivo') ||
     cat.includes('wine') ||
+    cat.includes('vino') ||
     cat.includes('coffee') ||
+    cat.includes('kava') ||
     cat.includes('alcohol') ||
-    cat.includes('cocktail')
+    cat.includes('alkohol') ||
+    cat.includes('cocktail') ||
+    cat.includes('koktajl')
   ) {
     return '4010';
   }
@@ -237,21 +254,24 @@ export function suggestAccountForItem(item: MenuItem | undefined): string {
 }
 
 export function loadQuotes(): QuoteDocument[] {
-  return readJson<QuoteDocument[]>(OFFICE_KEYS.QUOTES, []);
+  const parsed = readJson<unknown>(OFFICE_KEYS.QUOTES, []);
+  return Array.isArray(parsed) ? (parsed as QuoteDocument[]) : [];
 }
 export function saveQuotes(list: QuoteDocument[]): void {
   writeJson(OFFICE_KEYS.QUOTES, list);
 }
 
 export function loadWriteOffs(): WriteOffDocument[] {
-  return readJson<WriteOffDocument[]>(OFFICE_KEYS.WRITEOFFS, []);
+  const parsed = readJson<unknown>(OFFICE_KEYS.WRITEOFFS, []);
+  return Array.isArray(parsed) ? (parsed as WriteOffDocument[]) : [];
 }
 export function saveWriteOffs(list: WriteOffDocument[]): void {
   writeJson(OFFICE_KEYS.WRITEOFFS, list);
 }
 
 export function loadInventorySheets(): InventorySheet[] {
-  return readJson<InventorySheet[]>(OFFICE_KEYS.INV_SHEETS, []);
+  const parsed = readJson<unknown>(OFFICE_KEYS.INV_SHEETS, []);
+  return Array.isArray(parsed) ? (parsed as InventorySheet[]) : [];
 }
 export function saveInventorySheets(list: InventorySheet[]): void {
   writeJson(OFFICE_KEYS.INV_SHEETS, list);

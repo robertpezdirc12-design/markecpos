@@ -46,7 +46,7 @@ const isTestMenuItem = (item: MenuItem): boolean => {
 };
 
 const isTestOrder = (order: Order): boolean =>
-  /negativn|999\.999\.999|dvg\s*999/i.test(
+  /negativn|999\.999\.999|dvig\s*999/i.test(
     `${order.orderNumber} ${order.customerName ?? ''} ${order.internalNote ?? ''}`
   );
 
@@ -99,7 +99,7 @@ export function cleanupTestData(
     keptCustomers.push(customer);
   }
 
-  // Eno naročilo = en ID. History je zgodovina, zato ID-je shranujemo ločeno.
+  // Eno naročilo = en ID. History je zgodovina, zato ID-je shranjujemo ločeno.
   const uniqueOrders: Order[] = [];
   const uniqueHistory: Order[] = [];
   const seenOrderIds = new Set<string>();
@@ -131,10 +131,12 @@ export function cleanupTestData(
     uniqueHistory.push(order);
   }
 
-  // Poštevanka je mora biti enolična tudi s starimi podatki. Dvojike
-  // pisemo z novo, prosto številko za zadnjo znano številko; preostale podatke
-  // niso izgubljeni.
+  // Številčenje mora biti enolično tudi s starimi podatki. Dvojike
+  // zapišemo z novo, prosto številko za zadnjo znano številko; preostali podatki
+  // ostanejo nedotaknjeni.
   const prefix = settings?.receiptPrefix || 'RAC';
+  const rawNext = settings?.nextReceiptNumber ?? 1;
+  const safeNext = Number.isFinite(rawNext) && rawNext > 0 ? Math.trunc(rawNext) : 1;
   const numericPart = (orderNumber: string): number => {
     const prefixWithDash = `${prefix}-`;
     if (!orderNumber.startsWith(prefixWithDash)) return 0;
@@ -145,7 +147,7 @@ export function cleanupTestData(
     0,
     ...[...uniqueOrders, ...uniqueHistory].map((order) => numericPart(order.orderNumber))
   );
-  let next = Math.max(settings?.nextReceiptNumber ?? 1, maxExisting + 1);
+  let next = Math.max(safeNext, maxExisting + 1);
   const seenNumbers = new Set<string>();
   const renumbered: Order[] = [];
   let renumberedOrders = 0;
@@ -168,7 +170,7 @@ export function cleanupTestData(
 
   const nextReceiptNumberValue = nextReceiptNumber(
     renumbered,
-    settingsFor(settings?.nextReceiptNumber ?? 1)
+    settingsFor(safeNext, prefix)
   );
 
   const cleanedOrders = renumbered.slice(0, uniqueOrders.length);
@@ -190,8 +192,8 @@ export function cleanupTestData(
   };
 }
 
-function settingsFor(nextReceiptNumber: number): RestaurantSettings {
-  return { receiptPrefix: 'RAC', nextReceiptNumber } as RestaurantSettings;
+function settingsFor(nextReceiptNumber: number, receiptPrefix = 'RAC'): RestaurantSettings {
+  return { receiptPrefix, nextReceiptNumber } as RestaurantSettings;
 }
 
 /** Zamenja duplike v orders/orderHistory z novo številko, podatke pa pusti. */
@@ -207,8 +209,13 @@ export function reconcileReceiptNumbers(
       .map((order) => ({ order, inHistory: true })),
   ];
 
+  const prefix = settings.receiptPrefix || 'RAC';
+  const allExistingNumbers = new Set(entries.map((e) => e.order.orderNumber));
   const seenNumbers = new Set<string>();
-  let next = settings.nextReceiptNumber;
+  let next =
+    Number.isFinite(settings.nextReceiptNumber) && settings.nextReceiptNumber > 0
+      ? Math.trunc(settings.nextReceiptNumber)
+      : 1;
   let changed = false;
 
   for (const entry of entries) {
@@ -217,9 +224,15 @@ export function reconcileReceiptNumbers(
       continue;
     }
     let candidate = next;
-    while (seenNumbers.has(`${candidate}`)) candidate += 1;
-    const newNumber = `RAC-${candidate}`;
+    while (
+      seenNumbers.has(`${prefix}-${candidate}`) ||
+      allExistingNumbers.has(`${prefix}-${candidate}`)
+    ) {
+      candidate += 1;
+    }
+    const newNumber = `${prefix}-${candidate}`;
     seenNumbers.add(newNumber);
+    allExistingNumbers.add(newNumber);
     entry.order = { ...entry.order, orderNumber: newNumber };
     next = candidate + 1;
     changed = true;

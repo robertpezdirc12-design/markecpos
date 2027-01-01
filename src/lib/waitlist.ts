@@ -1,9 +1,10 @@
 export function formatWaitLabel(addedAt: string, now: Date): string {
-  const waitedMin = Math.max(
-    0,
-    Math.round((now.getTime() - new Date(addedAt).getTime()) / 60000)
-  );
-  const added = new Date(addedAt).toLocaleString('sl-SI');
+  const addedMs = new Date(addedAt).getTime();
+  if (!Number.isFinite(addedMs) || !Number.isFinite(now.getTime())) {
+    return 'Čas čakanja ni znan';
+  }
+  const waitedMin = Math.max(0, Math.round((now.getTime() - addedMs) / 60000));
+  const added = new Date(addedMs).toLocaleString('sl-SI');
 
   if (waitedMin > 120) {
     return `Čaka višje kot 120 min (od ${added}) — podatek star, preverite`;

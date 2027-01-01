@@ -51,6 +51,7 @@ import {
   buildDemoFiscalCodes,
   formatCents,
   formatFiscalReceiptNumber,
+  formatFixedSl,
   recalculateOrderTotals,
 } from './lib/totals';
 import { foldSearchText } from './lib/search';
@@ -78,6 +79,17 @@ import {
 } from './lib/attendance';
 import { nextReceiptNumber } from './lib/receiptNumber';
 import { cleanupTestData } from './lib/dataCleanup';
+import { sanitizeCsvValue } from './lib/reports';
+import { dateKey } from './lib/time';
+
+const csvField = (f: unknown): string =>
+  `"${sanitizeCsvValue(String(f ?? '')).replace(/"/g, '""')}"`;
+
+const localDateFromIso = (iso?: string | null): string => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return Number.isFinite(d.getTime()) ? dateKey(d) : '';
+};
 
 export { formatCents, recalculateOrderTotals };
 
@@ -461,7 +473,7 @@ function downloadCSV(filename: string, content: string): void {
   URL.revokeObjectURL(url);
 }
 
-export function exportOrdersCSV(orders: Order[], filename = `pos_blagajna_narocila_${new Date().toISOString().split('T')[0]}.csv`): void {
+export function exportOrdersCSV(orders: Order[], filename = `pos_blagajna_narocila_${dateKey(new Date())}.csv`): void {
   const headers = [
     'Številka naročila',
     'Odprto',
@@ -508,7 +520,7 @@ export function exportOrdersCSV(orders: Order[], filename = `pos_blagajna_naroci
     ];
   });
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
   downloadCSV(filename, csv);
 }
@@ -532,9 +544,9 @@ export function exportPaymentsCSV(orders: Order[]): void {
     });
   });
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
-  downloadCSV(`pos_blagajna_placila_${new Date().toISOString().split('T')[0]}.csv`, csv);
+  downloadCSV(`pos_blagajna_placila_${dateKey(new Date())}.csv`, csv);
 }
 
 export function exportShiftsCSV(shifts: Shift[]): void {
@@ -556,9 +568,9 @@ export function exportShiftsCSV(shifts: Shift[]): void {
     s.varianceNote || '',
   ]);
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
-  downloadCSV(`pos_blagajna_izmene_${new Date().toISOString().split('T')[0]}.csv`, csv);
+  downloadCSV(`pos_blagajna_izmene_${dateKey(new Date())}.csv`, csv);
 }
 
 export function exportAttendanceCSV(
@@ -592,7 +604,7 @@ export function exportAttendanceCSV(
     const op = opMap.get(a.operatorId);
     const eff = getEffectiveEmployment(op);
     const totals = computeRecordTotalsForOperator(a, op);
-    const dateStr = a.clockIn.split('T')[0];
+    const dateStr = localDateFromIso(a.clockIn);
     const statusLabel =
       a.state === 'present'
         ? 'Prisoten'
@@ -623,12 +635,8 @@ export function exportAttendanceCSV(
       a.correctionReason || a.note || '',
     ];
   });
-  const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
-    .join('\n');
-  void csv;
   downloadXlsx(
-    `evidenca_delovnega_casa_zepdsv_${new Date().toISOString().split('T')[0]}.xlsx`,
+    `evidenca_delovnega_casa_zepdsv_${dateKey(new Date())}.xlsx`,
     [
       {
         name: 'Evidenca dela',
@@ -676,7 +684,7 @@ export function exportAttendanceEventsCSV(
       const totals = computeRecordTotalsForOperator(a, op);
       return [
         a.operatorName,
-        a.clockIn.split('T')[0],
+        localDateFromIso(a.clockIn),
         fmt(a.clockIn),
         fmt(a.clockOut),
         fmt(a.breakStart),
@@ -685,17 +693,13 @@ export function exportAttendanceEventsCSV(
         fmt(a.businessTripStart),
         fmt(a.businessTripEnd),
         a.businessTripMinutes || 0,
-        `${a.clockOut ? totals.totalHours.toFixed(2) + ' h' : 'v teku'}${
+        `${a.clockOut ? formatFixedSl(totals.totalHours) + ' h' : 'v teku'}${
           a.correctionReason ? ' · ' + a.correctionReason : a.note ? ' · ' + a.note : ''
         }`,
       ];
     });
-  const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
-    .join('\n');
-  void csv;
   downloadXlsx(
-    `pregled_prihodov_in_odhodov_${new Date().toISOString().split('T')[0]}.xlsx`,
+    `pregled_prihodov_in_odhodov_${dateKey(new Date())}.xlsx`,
     [
       {
         name: 'Prihodi in odhodi',
@@ -750,7 +754,7 @@ export function exportAccountingCSV(
       rec.operatorName,
       eff.employmentType,
       eff.normHours,
-      rec.clockIn.split('T')[0],
+      localDateFromIso(rec.clockIn),
       fmtT(rec.clockIn),
       fmtT(rec.clockOut),
       rec.breakMinutes,
@@ -891,9 +895,9 @@ export function exportMenuCSV(menuItems: MenuItem[], categories: Category[]): vo
     m.description,
   ]);
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
-  downloadCSV(`pos_blagajna_jedilnik_${new Date().toISOString().split('T')[0]}.csv`, csv);
+  downloadCSV(`pos_blagajna_jedilnik_${dateKey(new Date())}.csv`, csv);
 }
 
 export function exportCustomersCSV(customers: Customer[]): void {
@@ -908,9 +912,9 @@ export function exportCustomersCSV(customers: Customer[]): void {
     c.serviceNotes,
   ]);
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
-  downloadCSV(`pos_blagajna_stranke_${new Date().toISOString().split('T')[0]}.csv`, csv);
+  downloadCSV(`pos_blagajna_stranke_${dateKey(new Date())}.csv`, csv);
 }
 
 export function exportDeliveryNotesCSV(notes: DeliveryNote[]): void {
@@ -956,10 +960,10 @@ export function exportDeliveryNotesCSV(notes: DeliveryNote[]): void {
     }
   }
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
   downloadCSV(
-    `pos_blagajna_dobavnice_${new Date().toISOString().split('T')[0]}.csv`,
+    `pos_blagajna_dobavnice_${dateKey(new Date())}.csv`,
     `\uFEFF${csv}`
   );
 }
@@ -976,9 +980,9 @@ export function exportStockLogCSV(stockLog: StockLogEntry[]): void {
     e.operatorName,
   ]);
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
-  downloadCSV(`pos_blagajna_gibanje_zaloge_${new Date().toISOString().split('T')[0]}.csv`, `\uFEFF${csv}`);
+  downloadCSV(`pos_blagajna_gibanje_zaloge_${dateKey(new Date())}.csv`, `\uFEFF${csv}`);
 }
 
 export function exportStockSnapshotCSV(
@@ -1022,9 +1026,9 @@ export function exportStockSnapshotCSV(
       ];
     });
   const csv = [headers, ...rows]
-    .map((r) => r.map((f) => `"${String(f).replace(/"/g, '""')}"`).join(';'))
+    .map((r) => r.map(csvField).join(';'))
     .join('\n');
-  downloadCSV(`pos_blagajna_stanje_zaloge_${new Date().toISOString().split('T')[0]}.csv`, `\uFEFF${csv}`);
+  downloadCSV(`pos_blagajna_stanje_zaloge_${dateKey(new Date())}.csv`, `\uFEFF${csv}`);
 }
 
 export function computeStorageBytesUsed(): number {
@@ -1169,9 +1173,9 @@ export function useStorage() {
     initialSeed ? initialSeed.deliveryNotes : readJson(STORAGE_KEYS.DELIVERY_NOTES, [])
   );
   const [attendance, setAttendanceState] = useState<AttendanceRecord[]>(() => {
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = dateKey(new Date());
     const yesterday = new Date(Date.now() - 24 * 3600 * 1000);
-    const yestStr = yesterday.toISOString().split('T')[0];
+    const yestStr = dateKey(yesterday);
 
     return readJson(STORAGE_KEYS.ATTENDANCE, [
       {
@@ -1248,9 +1252,9 @@ export function useStorage() {
         if (alreadyPaid + adding > limitMinutes) {
           return {
             ok: false,
-            message: `Presežena letna omejitev izplačanih nadur (${eff.maxAnnualOvertimeHours} h). Leta ${year} je že izplačano ${(
+            message: `Presežena letna omejitev izplačanih nadur (${eff.maxAnnualOvertimeHours} h). Leta ${year} je že izplačano ${formatFixedSl(
               alreadyPaid / 60
-            ).toFixed(2)} h, izplačilo pa bi znašalo ${((alreadyPaid + adding) / 60).toFixed(2)} h.`,
+            )} h, izplačilo pa bi znašalo ${formatFixedSl((alreadyPaid + adding) / 60)} h.`,
           };
         }
       }
@@ -2991,7 +2995,7 @@ export function useStorage() {
       else if (type === 'history')
         exportOrdersCSV(
           orderHistory,
-          `pos_blagajna_zgodovina_14d_${new Date().toISOString().split('T')[0]}.csv`
+          `pos_blagajna_zgodovina_14d_${dateKey(new Date())}.csv`
         );
       else if (type === 'payments') exportPaymentsCSV(orders);
       else if (type === 'shifts') exportShiftsCSV(shifts);

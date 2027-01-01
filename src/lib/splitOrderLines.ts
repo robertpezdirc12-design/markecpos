@@ -27,14 +27,14 @@ export function splitOrderLines(
       continue;
     }
 
-    const stayQty = line.quantity - moveQty;
+    const stayQty = Math.round((line.quantity - moveQty) * 100) / 100;
     const movedDiscountCents = Math.round((line.lineDiscountCents * moveQty) / line.quantity);
     const stayDiscountCents = line.lineDiscountCents - movedDiscountCents;
 
     remainingLines.push({
       ...line,
       quantity: stayQty,
-      lineTotalCents: line.unitPriceCentsSnapshot * stayQty,
+      lineTotalCents: Math.round(line.unitPriceCentsSnapshot * stayQty),
       lineDiscountCents: stayDiscountCents,
     });
 
@@ -42,7 +42,7 @@ export function splitOrderLines(
       ...line,
       id: `line-split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       quantity: moveQty,
-      lineTotalCents: line.unitPriceCentsSnapshot * moveQty,
+      lineTotalCents: Math.round(line.unitPriceCentsSnapshot * moveQty),
       lineDiscountCents: movedDiscountCents,
     });
   }

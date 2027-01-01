@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { RestaurantTable, Reservation, Order, Operator, RestaurantSettings } from '../types';
 import {
   Users,
@@ -65,6 +65,20 @@ export function TablesView({
 
   const [mergingTable, setMergingTable] = useState<RestaurantTable | null>(null);
   const [mergeTargetNumber, setMergeTargetNumber] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!transferringTable && !mergingTable && !releasingTable) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        if (releasingTable) setReleasingTable(null);
+        else if (mergingTable) setMergingTable(null);
+        else if (transferringTable) setTransferringTable(null);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [transferringTable, mergingTable, releasingTable]);
 
   // Match each table with its active order if seated
   const tableOrderMap = useMemo(() => {
@@ -775,16 +789,26 @@ export function TablesView({
 
       {/* Transfer Table Modal */}
       {transferringTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setTransferringTable(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="transfer-table-title"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-sm p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="transfer-table-title" className="font-semibold text-[17px] text-[#282824]">
                 Premik mize {transferringTable.number}
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setTransferringTable(null)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -802,7 +826,10 @@ export function TablesView({
               </label>
               <select
                 value={targetTableNumber ?? ''}
-                onChange={(e) => setTargetTableNumber(parseInt(e.target.value))}
+                onChange={(e) => {
+                  const parsed = parseInt(e.target.value, 10);
+                  setTargetTableNumber(Number.isFinite(parsed) ? parsed : null);
+                }}
                 className="h-[44px] px-3 rounded border border-[#DEDFD8] text-[14px]"
               >
                 {tables
@@ -836,16 +863,26 @@ export function TablesView({
 
       {/* Merge Seated Tables Modal */}
       {mergingTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setMergingTable(null);
+          }}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="merge-table-title"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-sm p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="merge-table-title" className="font-semibold text-[17px] text-[#282824]">
                 Združi mizo {mergingTable.number}
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setMergingTable(null)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -900,13 +937,25 @@ export function TablesView({
       )}
       {/* Release Table Modal */}
       {releasingTable && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-sm p-6 flex flex-col gap-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReleasingTable(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="release-table-title"
+            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-sm p-6 flex flex-col gap-4"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="release-table-title" className="font-semibold text-[17px] text-[#282824]">
                 Sprosti mizo {releasingTable.number}
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setReleasingTable(null)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -914,7 +963,7 @@ export function TablesView({
               </button>
             </div>
             <p className="text-[13px] text-[#63635D]">
-              Miza bo sprosti in postane prosta.{' '}
+              Miza se bo sprostila in postala prosta.{' '}
               {tableOrderMap.get(releasingTable.number)
                 ? `Naročilo ${tableOrderMap.get(releasingTable.number)?.orderNumber} pa ostane odprto brez mize; račun ne bo zaključen.`
                 : ''}{' '}

@@ -1,9 +1,11 @@
+import { useEffect } from 'react';
 import { Download, Printer, X } from 'lucide-react';
 import { Category, MenuItem, RestaurantSettings } from '../../types';
-import { formatCents } from '../../lib/totals';
+import { formatCents, formatPercentSl } from '../../lib/totals';
 import { downloadXlsx, type XlsxCell } from '../../lib/xlsx';
 import { ArticleMeta, CategoryMeta } from '../../lib/articleMetaStore';
 import { pluralArticles } from '../../lib/plural';
+import { dateKey } from '../../lib/time';
 
 interface MenuPrintModalProps {
   open: boolean;
@@ -26,6 +28,18 @@ export function MenuPrintModal({
   categoryMetaMap,
   onShowToast,
 }: MenuPrintModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const sortedCategories = [...categories].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -75,17 +89,27 @@ export function MenuPrintModal({
         ]);
       }
     }
-    downloadXlsx(`cenik_artikli_${new Date().toISOString().slice(0, 10)}.xlsx`, [
+    downloadXlsx(`cenik_artikli_${dateKey(new Date())}.xlsx`, [
       { name: 'Prodajni artikli', rows },
     ]);
     onShowToast('Seznam prodajnih artiklov izvožen v Excel (.xlsx).', 'success');
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-      <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="menu-print-title"
+        className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden"
+      >
         <div className="px-5 py-3.5 border-b border-[#DEDFD8] bg-[#F7F6F3] flex flex-wrap justify-between items-center gap-2 no-print">
-          <h3 className="font-bold text-[16px] text-[#282824]">
+          <h3 id="menu-print-title" className="font-bold text-[16px] text-[#282824]">
             Tiskanje prodajnih artiklov po skupinah (Advantik 1.3.9)
           </h3>
           <div className="flex items-center gap-2">
@@ -109,7 +133,7 @@ export function MenuPrintModal({
               type="button"
               onClick={onClose}
               className="h-9 w-9 rounded border border-[#DEDFD8] bg-white inline-flex items-center justify-center text-[#63635D]"
-              aria-label="Zapri"
+              aria-label="Zapri tiskanje menija"
             >
               <X className="w-4 h-4" />
             </button>
@@ -160,7 +184,7 @@ export function MenuPrintModal({
                           {it.name}
                           {meta?.maxDiscountPercent !== undefined && meta.maxDiscountPercent !== null && (
                             <span className="ml-2 text-[10px] text-[#63635D]">
-                              (maks. popust {meta.maxDiscountPercent} %)
+                              (maks. popust {formatPercentSl(meta.maxDiscountPercent)})
                             </span>
                           )}
                           {meta?.allowDecimalQty && (

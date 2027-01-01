@@ -12,7 +12,8 @@ import {
   X,
 } from 'lucide-react';
 import { MenuItem, Order, RestaurantSettings } from '../../types';
-import { formatCents } from '../../lib/totals';
+import { formatCents, formatPercentSl } from '../../lib/totals';
+import { pluralDays } from '../../lib/plural';
 import { getFiscalCountry } from '../../lib/fiscal';
 import {
   EINVOICE_PROVIDER_META,
@@ -73,6 +74,18 @@ export function EInvoicePackageModal({
     setDueDays(buyerMeta?.paymentDueDays ?? issuer.defaultPaymentDueDays ?? 8);
     setActiveView('pdf');
   }, [isOpen, order?.id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const effectiveDueDays = Number.isFinite(dueDays) ? dueDays : issuer.defaultPaymentDueDays;
 
@@ -220,15 +233,23 @@ export function EInvoicePackageModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-black/50 print:p-0 print:bg-white print:static">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-2 sm:p-4 bg-black/50 print:p-0 print:bg-white print:static"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="einvoice-package-title"
         className="bg-[#FFFFFF] rounded-xl border border-[#DEDFD8] w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden print:border-0 print:rounded-none print:max-h-none print:max-w-none print:shadow-none"
         style={{ boxShadow: '0 10px 30px rgba(35,30,20,0.2)' }}
       >
         {/* Header (no-print) */}
         <div className="px-5 py-3.5 border-b border-[#DEDFD8] bg-[#F7F6F3] flex flex-wrap items-center justify-between gap-3 no-print">
           <div>
-            <h3 className="font-serif text-[19px] font-semibold text-[#282824]">
+            <h3 id="einvoice-package-title" className="font-serif text-[19px] font-semibold text-[#282824]">
               Pripravi eRačun — {docId}
             </h3>
             <p className="text-[12px] text-[#63635D]">
@@ -449,7 +470,7 @@ export function EInvoicePackageModal({
                   <div className="font-mono text-[20px] font-bold">{docId}</div>
                   <div>Datum izdaje: <strong className="font-mono">{issueDate}</strong></div>
                   <div>Datum dobave: <strong className="font-mono">{issueDate}</strong></div>
-                  <div>Rok plačila: <strong className="font-mono">{dueDate}</strong> ({effectiveDueDays} dni)</div>
+                  <div>Rok plačila: <strong className="font-mono">{dueDate}</strong> ({effectiveDueDays} {pluralDays(effectiveDueDays)})</div>
                   <div>Sklic: <strong className="font-mono">{paymentRef}</strong></div>
                   {order.purchaseOrderNumber && (
                     <div>Naročilnica: <strong className="font-mono">{order.purchaseOrderNumber}</strong></div>
@@ -509,7 +530,7 @@ export function EInvoicePackageModal({
                           {formatCents(unitNet)}
                         </td>
                         <td className="py-2 px-2 text-right font-mono tabular-nums">
-                          {rate.toFixed(1).replace('.', ',')} %
+                          {formatPercentSl(rate)}
                         </td>
                         <td className="py-2 px-2 text-right font-mono tabular-nums text-[#63635D]">
                           {l.lineDiscountCents > 0 ? `−${formatCents(l.lineDiscountCents)}` : '—'}
@@ -557,13 +578,13 @@ export function EInvoicePackageModal({
                 <div className="w-full sm:w-64 space-y-1.5 text-[12px]">
                   {(order.taxReducedBaseCents ?? 0) > 0 && (
                     <div className="flex justify-between text-[#63635D]">
-                      <span>DDV {redRate.toFixed(1).replace('.', ',')} % (osnova {formatCents(order.taxReducedBaseCents || 0)})</span>
+                      <span>DDV {formatPercentSl(redRate)} (osnova {formatCents(order.taxReducedBaseCents || 0)})</span>
                       <span className="font-mono tabular-nums">{formatCents(order.taxReducedCents || 0)}</span>
                     </div>
                   )}
                   {(order.taxStandardBaseCents ?? 0) > 0 && (
                     <div className="flex justify-between text-[#63635D]">
-                      <span>DDV {stdRate.toFixed(1).replace('.', ',')} % (osnova {formatCents(order.taxStandardBaseCents || 0)})</span>
+                      <span>DDV {formatPercentSl(stdRate)} (osnova {formatCents(order.taxStandardBaseCents || 0)})</span>
                       <span className="font-mono tabular-nums">{formatCents(order.taxStandardCents || 0)}</span>
                     </div>
                   )}

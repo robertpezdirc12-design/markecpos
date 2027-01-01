@@ -8,7 +8,7 @@ export type CloseOrderGuard =
 /**
  * Plačilo/Zaključek je dovoljen le za naročila, kjer je miza izpolnjena
  * in so vsi artikli poslani v kuhinjo. Takeaway in dostava (tip 'takeaway')
- * so razen tega pravila odmrnuti.
+ * so izvzeta iz tega pravila.
  */
 export function canCloseOrder(order: Order): CloseOrderGuard {
   if (order.type === 'takeaway') return { ok: true };

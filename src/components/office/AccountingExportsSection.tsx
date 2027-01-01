@@ -7,6 +7,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { DeliveryNote, MenuItem, Order, RestaurantSettings } from '../../types';
+import { pluralDeliveryNotes, pluralInvoices } from '../../lib/plural';
 import {
   ACCOUNTING_PRESET_LABELS,
   type AccountingPreset,
@@ -24,6 +25,7 @@ import {
   suggestAccountForItem,
 } from '../../lib/officeStore';
 import { formatCents } from '../../lib/totals';
+import { dateKey } from '../../lib/time';
 
 interface AccountingExportsSectionProps {
   orders: Order[];
@@ -40,7 +42,7 @@ export function AccountingExportsSection({
   settings,
   onShowToast,
 }: AccountingExportsSectionProps) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dateKey(new Date());
   const firstOfMonth = `${today.slice(0, 7)}-01`;
   const [fromDate, setFromDate] = useState(firstOfMonth);
   const [toDate, setToDate] = useState(today);
@@ -50,6 +52,7 @@ export function AccountingExportsSection({
     loadItemAccountMap()
   );
   const accounts = useMemo(() => loadChartOfAccounts(), []);
+  const invalidRange = Boolean(fromDate && toDate && fromDate > toDate);
 
   const periodOrders = useMemo(
     () => filterOrdersForAccounting(orders, fromDate, toDate),
@@ -143,6 +146,12 @@ export function AccountingExportsSection({
         </label>
       </div>
 
+      {invalidRange && (
+        <p role="alert" className="-mt-2 text-[12px] font-medium text-[#AD3030]">
+          Začetni datum ne sme biti po končnem datumu.
+        </p>
+      )}
+
       {/* Summary metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         <div className="p-3.5 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8]">
@@ -169,7 +178,16 @@ export function AccountingExportsSection({
             {missingExplicitCount > 0 ? (
               <>
                 <AlertTriangle className="w-4 h-4 text-[#825400]" />
-                <span>{missingExplicitCount} uporablja privzeti konto</span>
+                <span>
+                  {missingExplicitCount}{' '}
+                  {(() => {
+                    const m = Math.abs(Math.trunc(missingExplicitCount)) % 100;
+                    if (m === 2) return 'uporabljata';
+                    if (m === 3 || m === 4) return 'uporabljajo';
+                    return 'uporablja';
+                  })()}{' '}
+                  privzeti konto
+                </span>
               </>
             ) : (
               <>
@@ -185,31 +203,34 @@ export function AccountingExportsSection({
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
+          disabled={invalidRange}
           onClick={() => {
             const count = exportFursArchiveXlsx(orders, settings, fromDate, toDate);
-            onShowToast(`Izvoz za FURS pripravljen (${count} računov).`, 'success');
+            onShowToast(`Izvoz za FURS pripravljen (${count} ${pluralInvoices(count)}).`, 'success');
           }}
-          className="h-[40px] px-4 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] flex items-center gap-1.5"
+          className="h-[40px] px-4 rounded-md bg-[#3D580B] text-white text-[13px] font-semibold hover:bg-[#314609] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
         >
           <Download className="w-4 h-4" />
           Izvoz za FURS (.xlsx)
         </button>
         <button
           type="button"
+          disabled={invalidRange}
           onClick={() => {
             const count = exportIssuedInvoicesForAccountingXlsx(orders, preset, fromDate, toDate);
             onShowToast(
-              `Izdani računi (${ACCOUNTING_PRESET_LABELS[preset]}) izvoženi (${count}).`,
+              `Izdani računi (${ACCOUNTING_PRESET_LABELS[preset]}) izvoženi (${count} ${pluralInvoices(count)}).`,
               'success'
             );
           }}
-          className="h-[40px] px-4 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#F7F6F3] flex items-center gap-1.5"
+          className="h-[40px] px-4 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#F7F6F3] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
         >
           <Download className="w-4 h-4 text-[#3D580B]" />
           Izdani računi + temeljnica (.xlsx)
         </button>
         <button
           type="button"
+          disabled={invalidRange}
           onClick={() => {
             const count = exportReceivedDeliveriesForAccountingXlsx(
               deliveryNotes,
@@ -220,11 +241,11 @@ export function AccountingExportsSection({
               toDate
             );
             onShowToast(
-              `Prejete prevzemnice (${ACCOUNTING_PRESET_LABELS[preset]}) izvožene (${count}).`,
+              `Prejete prevzemnice (${ACCOUNTING_PRESET_LABELS[preset]}) izvožene (${count} ${pluralDeliveryNotes(count)}).`,
               'success'
             );
           }}
-          className="h-[40px] px-4 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#F7F6F3] flex items-center gap-1.5"
+          className="h-[40px] px-4 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[13px] font-semibold hover:bg-[#F7F6F3] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5"
         >
           <Download className="w-4 h-4 text-[#3D580B]" />
           Prejeti računi / prevzemnice (.xlsx)

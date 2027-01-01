@@ -148,6 +148,7 @@ export interface RestaurantSettings {
   registerTileStyle: 'photo' | 'compact';
   registerHandedness?: 'right' | 'left';
   printerPaperWidth?: '80mm' | '58mm';
+  autoLockMinutes?: number; // 0 ali undefined = izklopljeno
   vkrSerialNumber?: string;
   compReasons: string[];
   // ZEPDSV-A evidence delovnega časa

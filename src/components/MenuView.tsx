@@ -10,7 +10,8 @@ import {
     StockChange,
     Operator,
   } from '../types';
-  import { formatCents, foldSearchText } from '../storage';
+  import { formatCents, formatDateTime, foldSearchText } from '../storage';
+  import { parseDecimalSl, parseEurToCents } from '../lib/totals';
   import { ManagerPinDialog } from './ManagerPinDialog';
 import {
   DISH_IMAGES_BASE_URL,
@@ -119,16 +120,7 @@ export function MenuView({
 
   // Item Modal state
   const [editingItem, setEditingItem] = useState<MenuItem | null>(null);
-    const [isItemModalOpen, setIsItemModalOpen] = useState(false);
-
-  useEffect(() => {
-    if (!isItemModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsItemModalOpen(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [isItemModalOpen]);
+  const [isItemModalOpen, setIsItemModalOpen] = useState(false);
     const [pricePinRequest, setPricePinRequest] = useState<{
       actionSummary: string;
       onApprove: (managerName: string) => void;
@@ -188,6 +180,20 @@ export function MenuView({
     { id: string; name: string; priceDeltaCents: number }[]
   >([]);
 
+  useEffect(() => {
+    if (!isItemModalOpen && !isGroupModalOpen && !isCategoryModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (pricePinRequest || isPhotoPickerOpen) return;
+      e.stopPropagation();
+      if (isCategoryModalOpen) setIsCategoryModalOpen(false);
+      else if (isGroupModalOpen) setIsGroupModalOpen(false);
+      else if (isItemModalOpen) setIsItemModalOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isItemModalOpen, isGroupModalOpen, isCategoryModalOpen, pricePinRequest, isPhotoPickerOpen]);
+
   // Item count per category map
   const catItemCounts = useMemo(() => {
     const counts = new Map<string, number>();
@@ -201,9 +207,9 @@ export function MenuView({
 
   const missingCatalogItemsCount = useMemo(() => {
     const existingIds = new Set(menuItems.map((m) => m.id));
-    const existingNames = new Set(menuItems.map((m) => m.name.trim().toLowerCase()));
+    const existingNames = new Set(menuItems.map((m) => foldSearchText(m.name)));
     return initialMenuItems.filter(
-      (m) => !existingIds.has(m.id) && !existingNames.has(m.name.trim().toLowerCase())
+      (m) => !existingIds.has(m.id) && !existingNames.has(foldSearchText(m.name))
     ).length;
   }, [menuItems]);
 
@@ -357,10 +363,11 @@ export function MenuView({
         onSaveMenuItem(itemToSave);
 
         // Save Advantik extended metadata locally (included in JSON backup)
+        const parsedMaxDiscRaw = parseDecimalSl(formMaxDiscount);
         const parsedMaxDisc =
           formMaxDiscount.trim() === ''
             ? null
-            : Math.max(0, Math.min(100, Number.parseFloat(formMaxDiscount.replace(',', '.')) || 0));
+            : Math.max(0, Math.min(100, Number.isFinite(parsedMaxDiscRaw) ? parsedMaxDiscRaw : 0));
         const parsedInputVat =
           formInputVat === '0'
             ? 0
@@ -415,8 +422,8 @@ export function MenuView({
           onShowToast('Ime jedi je obvezno', 'error');
           return;
         }
-        const parsedCents = Math.round(parseFloat(formPriceDollars || '0') * 100);
-        if (isNaN(parsedCents) || parsedCents < 0) {
+        const parsedCents = parseEurToCents(formPriceDollars || '0');
+        if (!Number.isFinite(parsedCents) || parsedCents < 0) {
           onShowToast('Neveljavna cena', 'error');
           return;
         }
@@ -465,7 +472,7 @@ export function MenuView({
 
   const handleCreateValueBasedFoodItem = () => {
     const exists = menuItems.find(
-      (m) => !m.archived && m.name.trim().toLowerCase() === 'hrana zneskovno v eur'
+      (m) => !m.archived && foldSearchText(m.name) === 'hrana zneskovno v eur'
     );
     if (exists) {
       onShowToast('Artikel »Hrana zneskovno v EUR« že obstaja.', 'info');
@@ -1331,16 +1338,28 @@ export function MenuView({
 
       {/* Item Create / Edit Modal */}
       {isItemModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
-          <div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isPhotoPickerOpen && !pricePinRequest) {
+              setIsItemModalOpen(false);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="menu-item-modal-title"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-lg p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="menu-item-modal-title" className="font-semibold text-[17px] text-[#282824]">
                 {editingItem ? `Uredi: ${editingItem.name}` : 'Nova jed na jedilniku'}
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsItemModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -1655,7 +1674,7 @@ export function MenuView({
                           min="0.01"
                           value={ing.quantityPerUnit}
                           onChange={(e) => {
-                            const val = parseFloat(e.target.value);
+                            const val = parseDecimalSl(e.target.value);
                             setFormRecipeIngredients((prev) =>
                               prev.map((row, i) =>
                                 i === idx
@@ -1903,7 +1922,7 @@ export function MenuView({
                     <div className="max-h-28 overflow-y-auto divide-y divide-[#DEDFD8] text-[12px] tabular-nums">
                       {hist.slice(0, 10).map((h) => (
                         <div key={h.id} className="py-1 flex justify-between items-center">
-                          <span className="text-[#63635D]">{h.changedAt.slice(0, 16).replace('T', ' ')}</span>
+                          <span className="text-[#63635D]">{formatDateTime(h.changedAt)}</span>
                           <span className="font-semibold text-[#282824]">
                             {formatCents(h.oldPriceCents)} → {formatCents(h.newPriceCents)}
                           </span>
@@ -1948,16 +1967,26 @@ export function MenuView({
 
       {/* Modifier Group Create / Edit Modal */}
       {isGroupModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
-          <div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsGroupModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="menu-group-modal-title"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="menu-group-modal-title" className="font-semibold text-[17px] text-[#282824]">
                 {editingGroup ? `Uredi: ${editingGroup.name}` : 'Nova skupina dodatkov'}
               </h3>
               <button
+                type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsGroupModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >
@@ -2002,7 +2031,7 @@ export function MenuView({
                     min="0"
                     max="5"
                     value={groupMinRequired}
-                    onChange={(e) => setGroupMinRequired(parseInt(e.target.value) || 0)}
+                    onChange={(e) => setGroupMinRequired(parseInt(e.target.value, 10) || 0)}
                     className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                   />
                 </div>
@@ -2018,7 +2047,7 @@ export function MenuView({
                     min="1"
                     max="10"
                     value={groupMaxAllowed}
-                    onChange={(e) => setGroupMaxAllowed(parseInt(e.target.value) || 1)}
+                    onChange={(e) => setGroupMaxAllowed(parseInt(e.target.value, 10) || 1)}
                     className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[13px]"
                   />
                 </div>
@@ -2069,10 +2098,13 @@ export function MenuView({
                         placeholder="0.00"
                         value={(opt.priceDeltaCents / 100).toFixed(2)}
                         onChange={(e) => {
-                          const val = Math.round(parseFloat(e.target.value || '0') * 100);
-                          const updated = [...groupOptions];
-                          updated[i].priceDeltaCents = isNaN(val) ? 0 : val;
-                          setGroupOptions(updated);
+                          const val = parseEurToCents(e.target.value);
+                          const priceDeltaCents = Number.isFinite(val) ? val : 0;
+                          setGroupOptions((prev) =>
+                            prev.map((row, idx) =>
+                              idx === i ? { ...row, priceDeltaCents } : row
+                            )
+                          );
                         }}
                         className="h-[36px] pl-7 pr-2 w-full rounded border border-[#DEDFD8] text-[13px] tabular-nums"
                       />
@@ -2240,14 +2272,25 @@ export function MenuView({
 
       {/* Category Edit / Subgroup Modal (Advantik 1.3.3) */}
       {isCategoryModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-5 space-y-4 text-[13px]">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsCategoryModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="menu-category-modal-title"
+            className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-5 space-y-4 text-[13px]"
+          >
             <div className="flex items-center justify-between pb-2.5 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[16px] text-[#282824]">
+              <h3 id="menu-category-modal-title" className="font-semibold text-[16px] text-[#282824]">
                 {editingCategory ? `Uredi skupino: ${editingCategory.name}` : 'Nova skupina / podskupina'}
               </h3>
               <button
                 type="button"
+                aria-label="Zapri okno"
                 onClick={() => setIsCategoryModalOpen(false)}
                 className="text-[#63635D] hover:text-[#282824]"
               >

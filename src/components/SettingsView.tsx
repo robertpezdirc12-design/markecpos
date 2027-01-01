@@ -3,8 +3,11 @@ import { FiscalCountry, Order, RestaurantSettings, Operator } from '../types';
 import {
   FISCAL_COUNTRY_PRESETS,
   getFiscalCountry,
+  hasValidSiTaxIdCheckDigit,
   validateTaxId,
 } from '../lib/fiscal';
+import { formatNumberSl, formatPercentSl, parseDecimalSl } from '../lib/totals';
+import { dateKey } from '../lib/time';
 import {
   getOperatorPermissions,
   PERMISSION_KEYS,
@@ -55,6 +58,7 @@ import { VkrRegisterSection } from './office/VkrRegisterSection';
 import { InternalActModal } from './office/InternalActModal';
 import { PrinterTestModal } from './PrinterTestModal';
 import { downloadFullBackupJSON, restoreFullBackupJSON } from '../lib/backup';
+import { pluralDays, pluralRecords } from '../lib/plural';
 
 interface SettingsViewProps {
   settings: RestaurantSettings;
@@ -105,12 +109,14 @@ export function SettingsView({
   const [nameError, setNameError] = useState('');
   const [address, setAddress] = useState(settings.address || '');
   const [phone, setPhone] = useState(settings.phone || '');
-  const [taxRatePercent, setTaxRatePercent] = useState(settings.taxRatePercent.toString());
+  const [taxRatePercent, setTaxRatePercent] = useState(formatNumberSl(settings.taxRatePercent));
   const [taxRateReducedPercent, setTaxRateReducedPercent] = useState(
-    (settings.taxRateReducedPercent ?? 9.5).toString()
+    formatNumberSl(settings.taxRateReducedPercent ?? 9.5)
   );
   const [serviceChargeEnabled, setServiceChargeEnabled] = useState(settings.serviceChargeEnabled);
-  const [serviceChargePercent, setServiceChargePercent] = useState(settings.serviceChargePercent.toString());
+  const [serviceChargePercent, setServiceChargePercent] = useState(
+    formatNumberSl(settings.serviceChargePercent)
+  );
   const [receiptHeader, setReceiptHeader] = useState(settings.receiptHeader || '');
   const [receiptFooter, setReceiptFooter] = useState(settings.receiptFooter || '');
   const [receiptTaxId, setReceiptTaxId] = useState(settings.receiptTaxId || '');
@@ -145,7 +151,7 @@ export function SettingsView({
     settings.premiseWorkingHours || 'Pon-Ned 08:00-22:00'
   );
   const [premiseValidityDate, setPremiseValidityDate] = useState(
-    new Date().toISOString().slice(0, 10)
+    () => dateKey(new Date())
   );
   const [premiseRegisteredAt, setPremiseRegisteredAt] = useState<string | null>(
     settings.premiseRegisteredAt || null
@@ -158,6 +164,9 @@ export function SettingsView({
   );
   const [printerPaperWidth, setPrinterPaperWidth] = useState<'80mm' | '58mm'>(
     settings.printerPaperWidth ?? '80mm'
+  );
+  const [autoLockMinutes, setAutoLockMinutes] = useState(
+    String(settings.autoLockMinutes ?? 0)
   );
   const [vkrSerialNumber, setVkrSerialNumber] = useState(settings.vkrSerialNumber || '');
   const [workTimeBreakMode, setWorkTimeBreakMode] = useState<'manual' | 'ask_on_exit'>(
@@ -247,6 +256,18 @@ export function SettingsView({
   useEffect(() => {
     void refreshServerStatus();
   }, [authEmail]);
+
+  useEffect(() => {
+    if (!isOpModalOpen && !isResetConfirmOpen && !xmlPreview) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (xmlPreview) setXmlPreview(null);
+      else if (isResetConfirmOpen) setIsResetConfirmOpen(false);
+      else if (isOpModalOpen) setIsOpModalOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpModalOpen, isResetConfirmOpen, xmlPreview]);
 
   const handleUploadCertificate = async () => {
     if (!authEmail) {
@@ -347,8 +368,8 @@ export function SettingsView({
   const handleSwitchCountry = (next: FiscalCountry) => {
     setFiscalCountry(next);
     const p = FISCAL_COUNTRY_PRESETS[next];
-    setTaxRatePercent(String(p.taxRatePercent));
-    setTaxRateReducedPercent(String(p.taxRateReducedPercent));
+    setTaxRatePercent(formatNumberSl(p.taxRatePercent));
+    setTaxRateReducedPercent(formatNumberSl(p.taxRateReducedPercent));
     if (next === 'HR' && businessPremiseId === 'PROSTOR-1') {
       setBusinessPremiseId('POSL1');
     } else if (next === 'SI' && businessPremiseId === 'POSL1') {
@@ -360,7 +381,7 @@ export function SettingsView({
       setDeviceId('BLAG-1');
     }
     onShowToast(
-      `Preklopljeno na ${p.label} (stopnje ${p.taxRateReducedPercent} % / ${p.taxRatePercent} %). Shranite spremembe.`,
+      `Preklopljeno na ${p.label} (stopnje ${formatPercentSl(p.taxRateReducedPercent)} / ${formatPercentSl(p.taxRatePercent)}). Shranite spremembe.`,
       'info'
     );
   };
@@ -398,8 +419,8 @@ export function SettingsView({
         receiptTaxId: receiptTaxId.trim(),
         businessPremiseId: businessPremiseId.trim() || preset.premisePlaceholder,
         deviceId: deviceId.trim() || preset.devicePlaceholder,
-        taxRatePercent: parseFloat(taxRatePercent) || preset.taxRatePercent,
-        taxRateReducedPercent: parseFloat(taxRateReducedPercent) || preset.taxRateReducedPercent,
+        taxRatePercent: parseDecimalSl(taxRatePercent) || preset.taxRatePercent,
+        taxRateReducedPercent: parseDecimalSl(taxRateReducedPercent) || preset.taxRateReducedPercent,
       });
       setXmlPreview({ schema: preview.schema, xml: preview.xml });
     } catch {
@@ -512,14 +533,21 @@ export function SettingsView({
     }
     setNameError('');
 
-    const parsedTax = parseFloat(taxRatePercent);
-    const parsedReducedTax = parseFloat(taxRateReducedPercent);
-    const parsedSC = parseFloat(serviceChargePercent);
+    const parsedTax = parseDecimalSl(taxRatePercent);
+    const parsedReducedTax = parseDecimalSl(taxRateReducedPercent);
+    const parsedSC = parseDecimalSl(serviceChargePercent);
     const parsedWarn = parseInt(kdsWarnMinutes, 10);
     const parsedLate = parseInt(kdsLateMinutes, 10);
 
-    if (isNaN(parsedTax) || parsedTax < 0 || isNaN(parsedReducedTax) || parsedReducedTax < 0) {
-      onShowToast('Vnesite veljavno stopnjo DDV v odstotkih', 'error');
+    if (
+      !Number.isFinite(parsedTax) ||
+      parsedTax < 0 ||
+      parsedTax > 100 ||
+      !Number.isFinite(parsedReducedTax) ||
+      parsedReducedTax < 0 ||
+      parsedReducedTax > 100
+    ) {
+      onShowToast('Vnesite veljavno stopnjo DDV v odstotkih (0–100 %).', 'error');
       return;
     }
 
@@ -538,7 +566,11 @@ export function SettingsView({
       taxRatePercent: authEmail ? parsedTax : settings.taxRatePercent,
       taxRateReducedPercent: authEmail ? parsedReducedTax : settings.taxRateReducedPercent,
       serviceChargeEnabled: authEmail ? serviceChargeEnabled : settings.serviceChargeEnabled,
-      serviceChargePercent: authEmail ? (isNaN(parsedSC) ? 0 : parsedSC) : settings.serviceChargePercent,
+      serviceChargePercent: authEmail
+        ? !Number.isFinite(parsedSC) || parsedSC < 0 || parsedSC > 100
+          ? 0
+          : parsedSC
+        : settings.serviceChargePercent,
       receiptHeader: authEmail ? receiptHeader.trim() : settings.receiptHeader,
       receiptFooter: authEmail ? receiptFooter.trim() : settings.receiptFooter,
       receiptTaxId: authEmail ? receiptTaxId.trim() : settings.receiptTaxId,
@@ -561,13 +593,14 @@ export function SettingsView({
       kdsLateMinutes: parsedLate,
       registerTileStyle,
       printerPaperWidth,
+      autoLockMinutes: Math.max(0, Math.min(120, Math.round(Number(autoLockMinutes) || 0))),
       vkrSerialNumber: authEmail ? vkrSerialNumber.trim() : settings.vkrSerialNumber,
       workTimeBreakMode,
       workTimeReviewDay: Math.min(7, Math.max(0, Math.round(Number(workTimeReviewDay) || 0))),
       preventClockOutWithOpenOrders,
       requireClockInForSales,
-      maxDailyHours: Math.min(24, Math.max(1, Number(String(maxDailyHours).replace(',', '.')) || 13)),
-      minRestHours: Math.min(24, Math.max(0, Number(String(minRestHours).replace(',', '.')) || 11)),
+      maxDailyHours: Math.min(24, Math.max(1, parseDecimalSl(String(maxDailyHours)) || 13)),
+      minRestHours: Math.min(24, Math.max(0, parseDecimalSl(String(minRestHours)) || 11)),
     };
 
     onSaveSettings(updated);
@@ -641,7 +674,7 @@ export function SettingsView({
               pin: opPin.trim(),
               taxId: opTaxId.trim(),
               employmentType: opEmploymentType,
-              dailyHours: Math.min(24, Math.max(1, Number(String(opDailyHours).replace(',', '.')) || 4)),
+              dailyHours: Math.min(24, Math.max(1, parseDecimalSl(String(opDailyHours)) || 4)),
               irregularWorkTime: opIrregular,
               workTimeControl: opWorkControl,
               maxAnnualOvertimeHours: Math.min(
@@ -663,7 +696,7 @@ export function SettingsView({
         pin: opPin.trim(),
         taxId: opTaxId.trim(),
         employmentType: opEmploymentType,
-        dailyHours: Math.min(24, Math.max(1, Number(String(opDailyHours).replace(',', '.')) || 4)),
+        dailyHours: Math.min(24, Math.max(1, parseDecimalSl(String(opDailyHours)) || 4)),
         irregularWorkTime: opIrregular,
         workTimeControl: opWorkControl,
         maxAnnualOvertimeHours: Math.min(
@@ -840,8 +873,8 @@ export function SettingsView({
                 Znižana stopnja DDV (%)
               </label>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 value={taxRateReducedPercent}
                 onChange={(e) => setTaxRateReducedPercent(e.target.value)}
                 className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px] font-bold tabular-nums"
@@ -856,8 +889,8 @@ export function SettingsView({
                 Splošna stopnja DDV (%)
               </label>
               <input
-                type="number"
-                step="0.1"
+                type="text"
+                inputMode="decimal"
                 value={taxRatePercent}
                 onChange={(e) => setTaxRatePercent(e.target.value)}
                 className="h-[40px] px-3 w-full rounded border border-[#DEDFD8] text-[14px] font-bold tabular-nums"
@@ -887,8 +920,8 @@ export function SettingsView({
                 {serviceChargeEnabled && (
                   <div className="flex items-center gap-1">
                     <input
-                      type="number"
-                      step="0.5"
+                      type="text"
+                      inputMode="decimal"
                       value={serviceChargePercent}
                       onChange={(e) => setServiceChargePercent(e.target.value)}
                       className="h-[36px] w-20 px-2 rounded border border-[#DEDFD8] text-[13px] font-bold text-center tabular-nums"
@@ -954,7 +987,7 @@ export function SettingsView({
                     {active && <Check className="w-4 h-4 text-[#3D580B]" />}
                   </div>
                   <p className="text-[11px] mt-1">
-                    Stopnje {p.taxLabel}: {p.taxRateReducedPercent} % / {p.taxRatePercent} % • Oznake: {p.code1Label} / {p.code2Label} • Offline rok: {p.offlineDeadlineLabel}
+                    Stopnje {p.taxLabel}: {formatPercentSl(p.taxRateReducedPercent)} / {formatPercentSl(p.taxRatePercent)} • Oznake: {p.code1Label} / {p.code2Label} • Offline rok: {p.offlineDeadlineLabel}
                   </p>
                 </button>
               );
@@ -982,7 +1015,7 @@ export function SettingsView({
                 >
                   {tenantCert.expired
                     ? 'Poteklo'
-                    : `Veljavno še ${tenantCert.daysUntilExpiry} dni`}
+                    : `Veljavno še ${tenantCert.daysUntilExpiry} ${pluralDays(tenantCert.daysUntilExpiry)}`}
                 </span>
               ) : (
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-white border border-[#DEDFD8] text-[#63635D]">
@@ -1444,6 +1477,13 @@ export function SettingsView({
                   ? taxIdCheck.message
                   : 'Obvezno polje — prazna davčna številka ni veljavna.'}
               </span>
+              {fiscalCountry === 'SI' &&
+                taxIdCheck.valid &&
+                !hasValidSiTaxIdCheckDigit(receiptTaxId) && (
+                  <span className="text-[11px] mt-0.5 block text-[#825400]">
+                    Opomba: kontrolna števka (mod 11) se ne ujema — preverite, ali ne gre za tipkarsko napako (za demo način velja).
+                  </span>
+                )}
             </div>
 
             <div>
@@ -1707,6 +1747,28 @@ export function SettingsView({
               </div>
             </div>
 
+            <div className="space-y-1.5 pt-2 border-t border-[#DEDFD8]">
+              <label htmlFor="auto-lock-minutes" className="text-[13px] font-medium text-[#282824] block">
+                Samodejno zaklepanje zaslona ob neaktivnosti
+              </label>
+              <select
+                id="auto-lock-minutes"
+                value={autoLockMinutes}
+                onChange={(e) => setAutoLockMinutes(e.target.value)}
+                className="h-11 px-3 w-full max-w-[260px] rounded-[6px] border border-[#DEDFD8] bg-white text-[13px] text-[#282824]"
+              >
+                <option value="0">Izklopljeno</option>
+                <option value="2">Po 2 minutah</option>
+                <option value="5">Po 5 minutah</option>
+                <option value="10">Po 10 minutah</option>
+                <option value="15">Po 15 minutah</option>
+                <option value="30">Po 30 minutah</option>
+              </select>
+              <p className="text-[11px] text-[#63635D]">
+                Po poteku časa brez dotika ali tipkanja se blagajna vrne na vnos PIN kode (brez odjave iz oblaka).
+              </p>
+            </div>
+
             <div className="space-y-2 pt-2 border-t border-[#DEDFD8]">
               <span className="text-[13px] font-medium text-[#282824] block">
                 Širina termo tiskalnika (računi in delovni listki)
@@ -1883,7 +1945,7 @@ export function SettingsView({
                       </div>
                       {storageOverQuota && (
                         <p className="text-[12px] font-semibold text-[#AD3030]">
-                          Prostor preseče kvoto 5.000 KB. Preveri, ali so podatki kopirani drugje, ali obriši nepotrebne vzorčne zapisove.
+                          Prostor presega kvoto 5.000 KB. Preverite, ali so podatki varnostno shranjeni drugje, ali izbrišite nepotrebne vzorčne zapise.
                         </p>
                       )}
 
@@ -1979,7 +2041,7 @@ export function SettingsView({
                 onClick={() => {
                   const res = downloadFullBackupJSON();
                   onShowToast(
-                    `Varnostna kopija prenesena (${res.keyCount} zapisov).`,
+                    `Varnostna kopija prenesena (${res.keyCount} ${pluralRecords(res.keyCount)}).`,
                     'success'
                   );
                 }}
@@ -2002,7 +2064,7 @@ export function SettingsView({
                       const raw = await file.text();
                       const res = restoreFullBackupJSON(raw);
                       onShowToast(
-                        `Obnovljenih ${res.restoredKeys} zapisov. Osvežujem aplikacijo…`,
+                        `Obnovljeno (${res.restoredKeys} ${pluralRecords(res.restoredKeys)}). Osvežujem aplikacijo…`,
                         'success'
                       );
                       window.setTimeout(() => window.location.reload(), 600);
@@ -2044,8 +2106,16 @@ export function SettingsView({
 
       {/* Operator Add/Edit Modal */}
       {isOpModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsOpModalOpen(false);
+          }}
+        >
           <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label={editingOp ? 'Uredi operaterja' : 'Nov operater'}
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto my-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -2278,8 +2348,16 @@ export function SettingsView({
 
       {/* Reset Confirmation Dialog */}
       {isResetConfirmOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsResetConfirmOpen(false);
+          }}
+        >
           <div 
+            role="dialog"
+            aria-modal="true"
+            aria-label="Potrditev ponastavitve demo podatkov"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
@@ -2315,8 +2393,16 @@ export function SettingsView({
 
       {/* SOAP / XML Preview Modal */}
       {xmlPreview && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setXmlPreview(null);
+          }}
+        >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Predogled SOAP / XML sporočila"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >

@@ -244,6 +244,18 @@ export async function deleteTenantCertificateRemote(): Promise<{ ok: boolean; er
   return { ok: true };
 }
 
+async function extractApiError(res: Response, fallback: string): Promise<string> {
+  const errText = await res.text().catch(() => '');
+  if (!errText) return `${fallback} (HTTP ${res.status})`;
+  try {
+    const parsed = JSON.parse(errText) as { error?: unknown };
+    if (typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error.trim();
+  } catch {
+    // not JSON, fall back to raw text
+  }
+  return errText;
+}
+
 export async function requestFiscalSign(
   order: Order,
   settings: RestaurantSettings
@@ -255,8 +267,7 @@ export async function requestFiscalSign(
     body: JSON.stringify(buildFiscalRequestPayload(order, settings)),
   });
   if (!res.ok) {
-    const errText = await res.text().catch(() => 'Napaka strežnika');
-    throw new Error(errText || `HTTP ${res.status}`);
+    throw new Error(await extractApiError(res, 'Napaka strežnika'));
   }
   return (await res.json()) as FiscalSignResponse;
 }
@@ -272,8 +283,7 @@ export async function requestFiscalXmlPreview(
     body: JSON.stringify(buildFiscalRequestPayload(order, settings)),
   });
   if (!res.ok) {
-    const errText = await res.text().catch(() => 'Napaka pri pripravi XML');
-    throw new Error(errText || `HTTP ${res.status}`);
+    throw new Error(await extractApiError(res, 'Napaka pri pripravi XML'));
   }
   return (await res.json()) as FiscalXmlPreviewResponse;
 }

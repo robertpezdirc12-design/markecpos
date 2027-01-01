@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { useElementWidth } from '../../hooks/useElementWidth';
 import { formatCents } from '../../lib/totals';
+import { pluralInvoices } from '../../lib/plural';
 
 export interface LineDatum {
   label: string;
@@ -107,7 +108,7 @@ export function LineChart({ data, height = 220, title, desc }: LineChartProps) {
           className="pointer-events-none absolute top-2 right-2 px-3 py-1.5 rounded-lg bg-white border border-[#DEDFD8] text-[12px] font-medium text-[#282824] tabular-nums"
           style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
         >
-          {points[hoveredIdx].label} · {formatCents(points[hoveredIdx].valueCents)} · {points[hoveredIdx].checks} računov
+          {points[hoveredIdx].label} · {formatCents(points[hoveredIdx].valueCents)} · {points[hoveredIdx].checks} {pluralInvoices(points[hoveredIdx].checks)}
         </div>
       )}
     </div>

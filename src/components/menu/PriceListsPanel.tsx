@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { CheckCircle2, Plus, Search, Tag, Trash2 } from 'lucide-react';
 import { MenuItem } from '../../types';
 import { formatCents, parseEurToCents } from '../../lib/totals';
+import { matchesFoldedSearch } from '../../lib/search';
+import { pluralAdjustedPrices } from '../../lib/plural';
 import {
   PriceList,
   isPriceListActiveAt,
@@ -42,10 +44,9 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
   );
 
   const saleItems = useMemo(() => {
-    const q = itemSearch.trim().toLowerCase();
     return menuItems
       .filter((m) => !m.archived && m.category !== 'stock_raw')
-      .filter((m) => !q || m.name.toLowerCase().includes(q) || m.code.toLowerCase().includes(q))
+      .filter((m) => matchesFoldedSearch(itemSearch, m.name, m.code))
       .sort((a, b) => a.name.localeCompare(b.name, 'sl'));
   }, [menuItems, itemSearch]);
 
@@ -95,8 +96,8 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
       delete nextPrices[item.id];
     } else {
       const cents = parseEurToCents(trimmed);
-      if (cents < 0) {
-        onShowToast('Cena ne sme biti negativna.', 'error');
+      if (!Number.isFinite(cents) || cents < 0) {
+        onShowToast('Vnesite veljavno ceno (0 € ali več).', 'error');
         return;
       }
       nextPrices[item.id] = cents;
@@ -121,6 +122,7 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
         <div className="flex items-center gap-2 shrink-0">
           <input
             type="text"
+            aria-label="Ime novega cenika"
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
             placeholder="Ime novega cenika…"
@@ -149,13 +151,15 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
               const live = isPriceListActiveAt(pl, now);
               const overrideCount = Object.keys(pl.prices).length;
               return (
-                <div
+                <button
                   key={pl.id}
+                  type="button"
+                  aria-pressed={selected?.id === pl.id}
                   onClick={() => {
                     setSelectedId(pl.id);
                     setPriceDrafts({});
                   }}
-                  className={`p-3.5 rounded-lg border cursor-pointer transition-colors ${
+                  className={`w-full text-left p-3.5 rounded-lg border cursor-pointer transition-colors ${
                     selected?.id === pl.id
                       ? 'bg-[#EDF3E4] border-[#3D580B]'
                       : 'bg-white border-[#DEDFD8] hover:bg-[#F7F6F3]'
@@ -165,7 +169,7 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
                     <div>
                       <div className="font-semibold text-[14px] text-[#282824]">{pl.name}</div>
                       <div className="text-[11px] text-[#63635D] mt-0.5 tabular-nums">
-                        {overrideCount} prilagojenih cen
+                        {overrideCount} {pluralAdjustedPrices(overrideCount)}
                         {pl.startTime || pl.endTime
                           ? ` · ${pl.startTime || '00:00'}–${pl.endTime || '23:59'}`
                           : ''}
@@ -183,7 +187,7 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
                       {live ? 'Velja zdaj' : pl.active ? 'Načrtovan' : 'Neaktiven'}
                     </span>
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -270,6 +274,7 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
                       <button
                         key={d.num}
                         type="button"
+                        aria-pressed={checked}
                         onClick={() => toggleDay(d.num)}
                         className={`h-7 px-2.5 rounded border text-[11px] font-semibold ${
                           checked
@@ -328,11 +333,17 @@ export function PriceListsPanel({ menuItems, onShowToast }: PriceListsPanelProps
                             <input
                               type="text"
                               inputMode="decimal"
+                              aria-label={`Cena za ${it.name} v ceniku ${selected.name}`}
                               placeholder="redna"
                               value={draftVal}
                               onChange={(e) =>
                                 setPriceDrafts((prev) => ({ ...prev, [it.id]: e.target.value }))
                               }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.currentTarget.blur();
+                                }
+                              }}
                               onBlur={() => {
                                 if (priceDrafts[it.id] !== undefined) {
                                   saveItemOverride(it, priceDrafts[it.id]);

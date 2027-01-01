@@ -123,7 +123,20 @@ export function ZReportModal({
 
         {selectedDate === today && openOrders.length > 0 && (
           <div className="p-3 rounded-lg bg-[#FFF2D1] border border-[#825400]/30 text-[12px] font-medium text-[#825400]">
-            Še {openOrders.length} odprtih računov ({formatCents(openAmount)}). V to poročilo niso vključeni, dokler se ne zaključijo.
+            {(() => {
+              const n = openOrders.length;
+              const m = Math.abs(Math.trunc(n)) % 100;
+              if (m === 1) {
+                return `Še ${n} odprt račun (${formatCents(openAmount)}). V to poročilo ni vključen, dokler se ne zaključi.`;
+              }
+              if (m === 2) {
+                return `Še ${n} odprta računa (${formatCents(openAmount)}). V to poročilo nista vključena, dokler se ne zaključita.`;
+              }
+              if (m === 3 || m === 4) {
+                return `Še ${n} odprti računi (${formatCents(openAmount)}). V to poročilo niso vključeni, dokler se ne zaključijo.`;
+              }
+              return `Še ${n} odprtih računov (${formatCents(openAmount)}). V to poročilo niso vključeni, dokler se ne zaključijo.`;
+            })()}
           </div>
         )}
       </div>

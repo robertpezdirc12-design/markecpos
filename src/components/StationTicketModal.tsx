@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Order, RestaurantSettings } from '../types';
 import { formatTime } from '../storage';
 import { stationLabel } from '../lib/stations';
@@ -47,6 +47,15 @@ export function StationTicketModal({
     [activeLines]
   );
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !order) return null;
 
   const is58mm = settings.printerPaperWidth === '58mm';
@@ -54,8 +63,16 @@ export function StationTicketModal({
   const showBar = (filter === 'all' || filter === 'bar') && barLines.length > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Delovni listek"
         className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-[420px] flex flex-col max-h-[90vh] overflow-hidden"
         style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
       >

@@ -18,7 +18,7 @@ export function findOperatorByPin(
   );
 }
 
-/** Uporabniki, ki so trenutno v delovnem času (za hitro prijava). */
+/** Uporabniki, ki so trenutno v delovnem času (za hitro prijavo). */
 export function getClockedInOperatorIds(attendance: AttendanceRecord[]): Set<string> {
   return new Set(
     attendance

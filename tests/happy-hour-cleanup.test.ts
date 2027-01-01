@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DiscountRule, OrderLine } from '../src/types';
 import { removeStaleHappyHour } from '../src/lib/happyHourCleanup';
+import { activeScheduledRules, nextHappyHour } from '../src/lib/discounts';
 import { makeLine } from './fixtures';
 
 const rule = {
@@ -54,5 +55,33 @@ describe('happy hour expiry cleanup', () => {
     const result = removeStaleHappyHour([normal], [rule], new Date(2026, 11, 25, 7, 26));
     expect(result.removed).toBe(0);
     expect(result.lines[0]).toBe(normal);
+  });
+
+  it('supports overnight scheduled rules crossing midnight with day restriction', () => {
+    const overnight: DiscountRule = {
+      ...rule,
+      id: 'hh-night',
+      days: [5], // Friday only
+      startTime: '22:00',
+      endTime: '02:00',
+    };
+    // Friday 23:00 -> active
+    expect(activeScheduledRules([overnight], new Date(2026, 11, 25, 23, 0))).toHaveLength(1);
+    // Saturday 01:00 -> active (started on Friday night)
+    expect(activeScheduledRules([overnight], new Date(2026, 11, 26, 1, 0))).toHaveLength(1);
+    // Saturday 03:00 -> inactive
+    expect(activeScheduledRules([overnight], new Date(2026, 11, 26, 3, 0))).toHaveLength(0);
+    // Friday 01:00 -> inactive (Thursday was not enabled)
+    expect(activeScheduledRules([overnight], new Date(2026, 11, 25, 1, 0))).toHaveLength(0);
+  });
+
+  it('ignores zero-length scheduled rules in nextHappyHour', () => {
+    const zeroLen: DiscountRule = {
+      ...rule,
+      id: 'hh-zero',
+      startTime: '18:00',
+      endTime: '18:00',
+    };
+    expect(nextHappyHour([zeroLen], new Date(2026, 11, 25, 12, 0))).toBeNull();
   });
 });

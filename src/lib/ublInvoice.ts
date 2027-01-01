@@ -1,6 +1,7 @@
 import { MenuItem, Order, RestaurantSettings } from '../types';
 import { getFiscalCountry } from './fiscal';
 import { formatFiscalReceiptNumber } from './totals';
+import { pluralDays } from './plural';
 import {
   CustomerEInvoiceMeta,
   EInvoiceIssuerSettings,
@@ -381,7 +382,7 @@ export function buildUbl21InvoiceXml(
     <cbc:ActualDeliveryDate>${escapeXml(ctx.issueDate)}</cbc:ActualDeliveryDate>
   </cac:Delivery>${paymentMeansXml}
   <cac:PaymentTerms>
-    <cbc:Note>Rok plačila: ${ctx.dueDays} dni (zapadlost ${ctx.dueDate}). Sklic: ${escapeXml(ctx.paymentRef)}</cbc:Note>
+    <cbc:Note>Rok plačila: ${ctx.dueDays} ${pluralDays(ctx.dueDays)} (zapadlost ${ctx.dueDate}). Sklic: ${escapeXml(ctx.paymentRef)}</cbc:Note>
   </cac:PaymentTerms>${allowanceXml}
   <cac:TaxTotal>
     <cbc:TaxAmount currencyID="${currency}">${centsToFixed(totalTaxCents)}</cbc:TaxAmount>

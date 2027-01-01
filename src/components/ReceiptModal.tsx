@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { MenuItem, Order, RestaurantSettings } from '../types';
 import { formatCents, formatDateTime } from '../storage';
-import { buildDemoFiscalCodes, formatFiscalReceiptNumber } from '../lib/totals';
+import { buildDemoFiscalCodes, formatFiscalReceiptNumber, formatNumberSl } from '../lib/totals';
 import {
   buildFiscalQrPayload,
   FISCAL_COUNTRY_PRESETS,
@@ -44,6 +44,18 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
   const [xmlFileSuffix, setXmlFileSuffix] = useState('.xml');
   const [format, setFormat] = useState<'thermal' | 'a4'>('thermal');
   const [eInvoiceOpen, setEInvoiceOpen] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen || xmlOpen || eInvoiceOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, xmlOpen, eInvoiceOpen, onClose]);
 
   if (!isOpen || !order) return null;
 
@@ -144,8 +156,16 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
   const isA4 = format === 'a4';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="receipt-modal-title"
         className={`bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full flex flex-col max-h-[90vh] overflow-hidden ${
           isA4 ? 'max-w-[860px]' : 'max-w-[440px]'
         }`}
@@ -154,7 +174,7 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
         {/* Modal Header (Hidden on print) */}
         <div className="px-4 py-3 border-b border-[#DEDFD8] flex items-center justify-between no-print bg-[#F7F6F3]">
           <div className="flex items-center gap-2">
-            <h3 className="font-semibold text-[16px] text-[#282824]">
+            <h3 id="receipt-modal-title" className="font-semibold text-[16px] text-[#282824]">
               {isCreditNote ? 'Storno račun / dobropis' : receiptTitle}
             </h3>
             <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-[#EDF3E4] text-[#3D580B]">
@@ -370,7 +390,7 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
                         ? `−${formatCents(row.line.lineDiscountCents)}`
                         : '—'}
                     </td>
-                    <td className="py-1.5 pr-2 text-right tabular-nums">{row.rate} %</td>
+                    <td className="py-1.5 pr-2 text-right tabular-nums">{formatNumberSl(row.rate)} %</td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">{formatCents(row.net)}</td>
                     <td className="py-1.5 pr-2 text-right tabular-nums">{formatCents(row.tax)}</td>
                     <td className="py-1.5 text-right tabular-nums font-semibold">
@@ -388,19 +408,19 @@ export function ReceiptModal({ order, menuItems, settings, isOpen, onClose, onSh
                   Rekapitulacija davka
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span>Osnova {reducedRate} %</span>
+                  <span>Osnova {formatNumberSl(reducedRate)} %</span>
                   <span className="tabular-nums">{formatCents(order.taxReducedBaseCents)}</span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span>DDV {reducedRate} %</span>
+                  <span>DDV {formatNumberSl(reducedRate)} %</span>
                   <span className="tabular-nums">{formatCents(order.taxReducedCents)}</span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span>Osnova {standardRate} %</span>
+                  <span>Osnova {formatNumberSl(standardRate)} %</span>
                   <span className="tabular-nums">{formatCents(order.taxStandardBaseCents)}</span>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <span>DDV {standardRate} %</span>
+                  <span>DDV {formatNumberSl(standardRate)} %</span>
                   <span className="tabular-nums">{formatCents(order.taxStandardCents)}</span>
                 </div>
                 <div className="flex justify-between gap-2 pt-1 border-t border-[#DEDFD8] font-semibold">

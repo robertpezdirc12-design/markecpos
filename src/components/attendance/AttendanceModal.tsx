@@ -29,6 +29,7 @@ import {
   EMPLOYMENT_TYPE_LABELS,
 } from '../../lib/attendance';
 import { formatTime, formatDateTime } from '../../storage';
+import { pluralOpenOrders } from '../../lib/plural';
 import { MyWorkView } from './MyWorkView';
 import { WorkTimeLedgerView } from './WorkTimeLedgerView';
 
@@ -112,6 +113,21 @@ export function AttendanceModal({
     setShowLedger(false);
     setNowIso(new Date().toISOString());
   }, [isOpen, activeOperator.id]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      if (breakPrompt) setBreakPrompt(null);
+      else if (confirmClockOutModal) setConfirmClockOutModal(false);
+      else if (showMyWork !== null) setShowMyWork(null);
+      else if (showLedger) setShowLedger(false);
+      else onClose();
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, breakPrompt, confirmClockOutModal, showMyWork, showLedger, onClose]);
 
   const targetOperator = useMemo(() => {
     return operators.find((op) => op.id === selectedOperatorId) || activeOperator;
@@ -205,9 +221,12 @@ export function AttendanceModal({
     );
     if (rec) {
       const nowMs = Date.now();
-      const startMs = rec.breakStart ? new Date(rec.breakStart).getTime() : nowMs;
+      const rawStartMs = rec.breakStart ? new Date(rec.breakStart).getTime() : nowMs;
+      const startMs = Number.isFinite(rawStartMs) ? rawStartMs : nowMs;
+      const rawClockInMs = new Date(rec.clockIn).getTime();
+      const clockInMs = Number.isFinite(rawClockInMs) ? rawClockInMs : nowMs;
       const elapsedMin = Math.max(1, Math.round((nowMs - startMs) / 60000));
-      const grossHours = Math.max(0, (nowMs - new Date(rec.clockIn).getTime()) / 3600000);
+      const grossHours = Math.max(0, (nowMs - clockInMs) / 3600000);
       const allowedMin = maxAllowedBreakMinutes(grossHours, targetOperator);
       if (elapsedMin > allowedMin) {
         onShowToast(
@@ -215,7 +234,7 @@ export function AttendanceModal({
           'warning'
         );
       } else {
-        onShowToast(`${targetOperator.name} se je vrnil/a iz malice`, 'success');
+        onShowToast(`${targetOperator.name} se je vrnil/a z malice`, 'success');
       }
     }
     onEndBreak(targetOperator.id);
@@ -249,7 +268,7 @@ export function AttendanceModal({
     if (openOrdersForOperator.length > 0) {
       if (settings?.preventClockOutWithOpenOrders) {
         onShowToast(
-          `Odhod ni mogoč: ${targetOperator.name} ima še ${openOrdersForOperator.length} odprtih naročil. Najprej jih zaključite ali prenesite drugemu natakarju.`,
+          `Odhod ni mogoč: ${targetOperator.name} ima še ${openOrdersForOperator.length} ${pluralOpenOrders(openOrdersForOperator.length)}. Najprej jih zaključite ali prenesite drugemu natakarju.`,
           'error'
         );
         return;
@@ -296,8 +315,16 @@ export function AttendanceModal({
 
   if (showMyWork !== null) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setShowMyWork(null);
+        }}
+      >
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="attendance-mywork-title"
           className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-4xl overflow-hidden flex flex-col my-8 max-h-[90vh]"
           style={{ boxShadow: '0 8px 30px rgba(35,30,20,0.18)' }}
         >
@@ -307,7 +334,7 @@ export function AttendanceModal({
                 <UserCheck className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="text-[17px] font-bold text-[#282824]">Moje delo</h2>
+                <h2 id="attendance-mywork-title" className="text-[17px] font-bold text-[#282824]">Moje delo</h2>
                 <p className="text-[12px] text-[#63635D]">
                   Tekoči in prejšnji mesec · stanje ur · preostali dopust
                 </p>
@@ -347,14 +374,22 @@ export function AttendanceModal({
 
   if (showLedger) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+        onClick={(e) => {
+          if (e.target === e.currentTarget) setShowLedger(false);
+        }}
+      >
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="attendance-ledger-title"
           className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-6xl overflow-hidden flex flex-col my-8 max-h-[92vh]"
           style={{ boxShadow: '0 8px 30px rgba(35,30,20,0.18)' }}
         >
           <div className="px-6 py-4 bg-[#F7F6F3] border-b border-[#DEDFD8] flex items-center justify-between">
             <div>
-              <h2 className="text-[17px] font-bold text-[#282824]">Druge registracije delovnega časa</h2>
+              <h2 id="attendance-ledger-title" className="text-[17px] font-bold text-[#282824]">Druge registracije delovnega časa</h2>
               <p className="text-[12px] text-[#63635D]">
                 Koriščenje dopusta, odsotnosti, določitev in korekcija stanja ur, izplačilo nadur
               </p>
@@ -395,8 +430,16 @@ export function AttendanceModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !breakPrompt && !confirmClockOutModal) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="attendance-modal-title"
         className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-lg overflow-hidden flex flex-col my-8"
         style={{ boxShadow: '0 8px 30px rgba(35,30,20,0.18)' }}
       >
@@ -407,7 +450,7 @@ export function AttendanceModal({
               <Clock className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-[17px] font-bold text-[#282824]">
+              <h2 id="attendance-modal-title" className="text-[17px] font-bold text-[#282824]">
                 Registracija delovnega časa
               </h2>
               <p className="text-[12px] text-[#63635D]">
@@ -419,7 +462,7 @@ export function AttendanceModal({
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-md text-[#63635D] hover:bg-[#DEDFD8]/50 transition-colors"
-            aria-label="Zapri"
+            aria-label="Zapri evidenco delovnega časa"
           >
             <X className="w-5 h-5" />
           </button>
@@ -708,14 +751,24 @@ export function AttendanceModal({
 
       {/* Break prompt at clock-out (mode b) */}
       {breakPrompt && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60">
-          <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4 shadow-2xl">
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setBreakPrompt(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="attendance-break-title"
+            className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4 shadow-2xl"
+          >
             <div className="flex items-center gap-3 text-[#825400]">
               <div className="w-10 h-10 rounded-full bg-[#FFF2D1] flex items-center justify-center shrink-0">
                 <Coffee className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-[16px] text-[#282824]">
+                <h3 id="attendance-break-title" className="font-bold text-[16px] text-[#282824]">
                   Koliko odmora ste izrabili?
                 </h3>
                 <span className="text-[12px] text-[#63635D]">
@@ -771,14 +824,24 @@ export function AttendanceModal({
 
       {/* Warning confirmation if waiter has open orders before clock-out */}
       {confirmClockOutModal && (
-        <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60">
-          <div className="bg-white rounded-xl border border-[#AD3030]/40 w-full max-w-md p-6 flex flex-col gap-4 shadow-2xl">
+        <div
+          className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmClockOutModal(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="attendance-clockout-title"
+            className="bg-white rounded-xl border border-[#AD3030]/40 w-full max-w-md p-6 flex flex-col gap-4 shadow-2xl"
+          >
             <div className="flex items-center gap-3 text-[#AD3030]">
               <div className="w-10 h-10 rounded-full bg-[#FDECEC] flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div>
-                <h3 className="font-bold text-[16px] text-[#282824]">
+                <h3 id="attendance-clockout-title" className="font-bold text-[16px] text-[#282824]">
                   Opozorilo pred odhodom z dela!
                 </h3>
                 <span className="text-[12px] text-[#63635D]">Varnostni mehanizem</span>
@@ -788,7 +851,8 @@ export function AttendanceModal({
             <div className="text-[13px] text-[#282824] space-y-2">
               <p>
                 Zaposleni <strong>{targetOperator.name}</strong> ima v sistemu še{' '}
-                <strong>{openOrdersForOperator.length}</strong> odprtih naročil:
+                <strong>{openOrdersForOperator.length}</strong>{' '}
+                {pluralOpenOrders(openOrdersForOperator.length)}:
               </p>
               <div className="p-3 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] max-h-32 overflow-y-auto space-y-1">
                 {openOrdersForOperator.map((o) => (

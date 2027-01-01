@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { Category, DiscountRule, DiscountTrigger, MenuItem } from '../../types';
 import { formatHHMM, parseHHMM } from '../../lib/time';
+import { matchesFoldedSearch } from '../../lib/search';
 import { Modal } from '../Modal';
 
 interface DiscountRuleDialogProps {
@@ -16,7 +17,7 @@ interface DiscountRuleDialogProps {
 }
 
 const TIME_OPTIONS: string[] = [];
-for (let m = 11 * 60; m <= 23 * 60; m += 15) {
+for (let m = 0; m < 24 * 60; m += 15) {
   TIME_OPTIONS.push(
     `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
   );
@@ -104,9 +105,8 @@ export function DiscountRuleDialog({
   }, [open, editing, initialTrigger]);
 
   const filteredMenu = useMemo(() => {
-    const q = itemSearch.trim().toLowerCase();
     return menuItems.filter(
-      (m) => !m.archived && (!q || m.name.toLowerCase().includes(q))
+      (m) => !m.archived && matchesFoldedSearch(itemSearch, m.name, m.code)
     );
   }, [menuItems, itemSearch]);
 
@@ -136,8 +136,8 @@ export function DiscountRuleDialog({
     }
 
     if (trigger === 'scheduled') {
-      if (parseHHMM(endTime) <= parseHHMM(startTime)) {
-        nextErrs.endTime = 'Končni čas mora biti po začetnem času.';
+      if (parseHHMM(endTime) === parseHHMM(startTime)) {
+        nextErrs.endTime = 'Končni čas mora biti različen od začetnega časa.';
       }
       if (scope === 'category' && categoryIds.length === 0) {
         nextErrs.targets = 'Izberite vsaj eno kategorijo.';
@@ -173,9 +173,11 @@ export function DiscountRuleDialog({
 
     const valueInt =
       kind === 'percent' ? Math.round(numVal) : Math.round(numVal * 100);
-    const minCents = minDollars.trim()
-      ? Math.max(0, Math.round(Number(minDollars) * 100))
-      : 0;
+    const parsedMin = Number(minDollars);
+    const minCents =
+      minDollars.trim() && Number.isFinite(parsedMin)
+        ? Math.max(0, Math.round(parsedMin * 100))
+        : 0;
 
     const rule: DiscountRule = {
       id: editing ? editing.id : `rule-${Date.now()}`,
@@ -437,7 +439,7 @@ export function DiscountRuleDialog({
                 </div>
               )}
               {errors.targets && (
-                <p className="mt-1 text-[12px] text-[#AD3030]">{errors.targets}</p>
+                <p role="alert" className="mt-1 text-[12px] text-[#AD3030]">{errors.targets}</p>
               )}
             </div>
 
@@ -535,6 +537,11 @@ export function DiscountRuleDialog({
                 )}
               </div>
             </div>
+            {parseHHMM(endTime) < parseHHMM(startTime) && (
+              <p className="-mt-2 text-[12px] text-[#63635D]">
+                Nočno okno: popust velja čez polnoč (do {formatHHMM(endTime)} naslednji dan).
+              </p>
+            )}
           </>
         )}
 

@@ -3,6 +3,7 @@ import { RestaurantSettings } from '../../types';
 import { KdsTicket, ticketState } from '../../lib/kds';
 import { stationMeta } from '../../lib/stations';
 import { formatClock, formatElapsed } from '../../lib/time';
+import { pluralGuests } from '../../lib/plural';
 
 interface KdsTicketCardProps {
   ticket: KdsTicket;
@@ -50,7 +51,8 @@ export function KdsTicketCard({
   const st = ticketState(ticket, now, settings);
   const style = STATE_STYLES[st];
   const StatusIcon = style.icon;
-  const elapsedMs = Math.max(0, now.getTime() - new Date(ticket.sentAt).getTime());
+  const sentMs = new Date(ticket.sentAt).getTime();
+  const elapsedMs = Number.isFinite(sentMs) ? Math.max(0, now.getTime() - sentMs) : 0;
   const elapsedStr = formatElapsed(elapsedMs);
   const sMeta = stationMeta(ticket.station);
   const StationIcon = sMeta.icon;
@@ -90,7 +92,7 @@ export function KdsTicketCard({
             )}
           </div>
           <div className="text-[12px] text-[#63635D] mt-0.5">
-            {ticket.guestCount} {ticket.guestCount === 1 ? 'gost' : ticket.guestCount === 2 ? 'gosta' : 'gosti'} · {ticket.operatorInitials} · Poslano {formatClock(ticket.sentAt)}
+            {ticket.guestCount} {pluralGuests(ticket.guestCount)} · {ticket.operatorInitials} · Poslano {formatClock(ticket.sentAt)}
           </div>
         </div>
 

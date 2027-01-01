@@ -1,5 +1,5 @@
 import { Order, RestaurantSettings } from '../types';
-import { formatCents } from '../lib/totals';
+import { formatCents, formatPercentSl } from '../lib/totals';
 
 interface OrderTotalsProps {
   order: Order;
@@ -82,7 +82,7 @@ export function OrderTotals({
       {order.serviceChargeCents !== 0 && (
         <div className={rowCls}>
           <span className="text-[#63635D]">
-            Postrežnina ({settings.serviceChargePercent} %)
+            Postrežnina ({formatPercentSl(settings.serviceChargePercent)})
           </span>
           <span className="font-medium text-[#282824]">
             {formatCents(order.serviceChargeCents)}
@@ -101,7 +101,7 @@ export function OrderTotals({
           </div>
           {(reducedBase !== 0 || reducedTax !== 0) && (
             <div className="grid grid-cols-4 tabular-nums">
-              <span>{String(reducedRate).replace('.', ',')} %</span>
+              <span>{formatPercentSl(reducedRate)}</span>
               <span className="text-right">{formatCents(reducedBase)}</span>
               <span className="text-right">{formatCents(reducedTax)}</span>
               <span className="text-right">{formatCents(reducedBase + reducedTax)}</span>
@@ -109,7 +109,7 @@ export function OrderTotals({
           )}
           {(standardBase !== 0 || standardTax !== 0) && (
             <div className="grid grid-cols-4 tabular-nums">
-              <span>{String(standardRate).replace('.', ',')} %</span>
+              <span>{formatPercentSl(standardRate)}</span>
               <span className="text-right">{formatCents(standardBase)}</span>
               <span className="text-right">{formatCents(standardTax)}</span>
               <span className="text-right">{formatCents(standardBase + standardTax)}</span>
@@ -119,7 +119,7 @@ export function OrderTotals({
       ) : (
         <div className={rowCls}>
           <span className="text-[#63635D]">
-            Vključeni {taxLabel} ({String(reducedRate).replace('.', ',')} % / {standardRate} %)
+            Vključeni {taxLabel} ({formatPercentSl(reducedRate)} / {formatPercentSl(standardRate)})
           </span>
           <span className="font-medium text-[#282824]">{formatCents(order.taxCents)}</span>
         </div>

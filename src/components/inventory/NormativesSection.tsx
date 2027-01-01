@@ -3,6 +3,7 @@ import { PackagePlus, Search } from 'lucide-react';
 import { Category, MenuItem } from '../../types';
 import { StockScope, formatStockQty, isDrinkMenuItem, stockStatus } from '../../lib/stock';
 import { formatCents } from '../../lib/totals';
+import { matchesFoldedSearch } from '../../lib/search';
 
 interface NormativesSectionProps {
   scope: StockScope;
@@ -23,7 +24,6 @@ export function NormativesSection({
   const itemMap = useMemo(() => new Map(allItems.map((m) => [m.id, m])), [allItems]);
 
   const scopedRawItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return allItems
       .filter((m) => {
         if (m.archived || m.category !== 'stock_raw') return false;
@@ -32,14 +32,12 @@ export function NormativesSection({
           if (scope === 'drinks' && !isDrink) return false;
           if (scope === 'food' && isDrink) return false;
         }
-        if (q && !m.name.toLowerCase().includes(q) && !m.code.toLowerCase().includes(q)) return false;
-        return true;
+        return matchesFoldedSearch(search, m.name, m.code);
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => a.name.localeCompare(b.name, 'sl'));
   }, [allItems, scope, categories, search]);
 
   const scopedRecipeItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
     return allItems
       .filter((m) => {
         if (m.archived || !Array.isArray(m.recipeIngredients) || m.recipeIngredients.length === 0) {
@@ -50,17 +48,10 @@ export function NormativesSection({
           if (scope === 'drinks' && !isDrink) return false;
           if (scope === 'food' && isDrink) return false;
         }
-        if (q) {
-          const ingMatch = m.recipeIngredients.some((ing) =>
-            ing.ingredientName.toLowerCase().includes(q)
-          );
-          if (!m.name.toLowerCase().includes(q) && !m.code.toLowerCase().includes(q) && !ingMatch) {
-            return false;
-          }
-        }
-        return true;
+        const ingredientNames = m.recipeIngredients.map((ing) => ing.ingredientName);
+        return matchesFoldedSearch(search, m.name, m.code, ...ingredientNames);
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => a.name.localeCompare(b.name, 'sl'));
   }, [allItems, scope, categories, search]);
 
   const computeMaxPortions = (item: MenuItem): number | null => {

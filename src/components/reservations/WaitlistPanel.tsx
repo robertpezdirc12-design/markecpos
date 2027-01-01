@@ -132,9 +132,14 @@ export function WaitlistPanel({
               if (nameError) setNameError('');
             }}
             placeholder="Ime brez rezervacije"
+            aria-describedby={nameError ? 'wl-name-error' : undefined}
             className="w-full h-11 px-3 rounded-[6px] border border-[#DEDFD8] bg-white text-[14px] text-[#282824] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#3D580B]"
           />
-          {nameError && <p className="mt-1 text-[12px] text-[#AD3030]">{nameError}</p>}
+          {nameError && (
+            <p id="wl-name-error" role="alert" className="mt-1 text-[12px] text-[#AD3030]">
+              {nameError}
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -223,10 +228,10 @@ export function WaitlistPanel({
           </p>
         ) : (
           activeEntries.map((entry) => {
-            const waitedMin = Math.max(
-              0,
-              Math.round((now.getTime() - new Date(entry.addedAt).getTime()) / 60000)
-            );
+            const addedMs = new Date(entry.addedAt).getTime();
+            const waitedMin = Number.isFinite(addedMs)
+              ? Math.max(0, Math.round((now.getTime() - addedMs) / 60000))
+              : 0;
             const ratio = entry.quotedMinutes > 0 ? waitedMin / entry.quotedMinutes : 1;
                         const overMin = waitedMin - entry.quotedMinutes;
                         const isOver = overMin > 0;

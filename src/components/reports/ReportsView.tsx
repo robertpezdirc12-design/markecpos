@@ -27,8 +27,9 @@ import {
   percentDelta,
 } from '../../lib/reports';
 import { addDaysKey, dateKey, formatDateShort, formatHourLabel, formatMonthDay } from '../../lib/time';
-import { formatCents } from '../../lib/totals';
+import { formatCents, formatFixedSl, formatNumberSl } from '../../lib/totals';
 import { MIN_REPORT_DATE, customRangeError } from '../../lib/reportRange';
+import { pluralClosedInvoices } from '../../lib/plural';
 import { BarChart } from './BarChart';
 import { ChartCard } from './ChartCard';
 import { HBarChart } from './HBarChart';
@@ -269,7 +270,7 @@ export function ReportsView({
     },
     {
       label: 'Obrati miz',
-      value: String(current.tableTurns),
+      value: formatNumberSl(current.tableTurns),
       delta: percentDelta(current.tableTurns, previous.tableTurns),
       invertGood: false,
     },
@@ -347,8 +348,9 @@ export function ReportsView({
 
           <button
             type="button"
+            disabled={Boolean(dateError)}
             onClick={handleExportCSV}
-            className="h-11 px-3.5 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] flex items-center gap-1.5"
+            className="h-11 px-3.5 rounded-lg border border-[#DEDFD8] bg-white text-[13px] font-semibold text-[#282824] hover:bg-[#F7F6F3] disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
           >
             <Download className="w-4 h-4" />
             <span>Izvozi CSV</span>
@@ -389,12 +391,12 @@ export function ReportsView({
               className="h-11 px-3 rounded-[6px] border border-[#DEDFD8] bg-white text-[13px]"
             />
           </label>
-          {dateError && <p className="text-[12px] text-[#AD3030]">{dateError}</p>}
+          {dateError && <p role="alert" className="text-[12px] text-[#AD3030]">{dateError}</p>}
         </div>
       )}
 
       <p className="mt-3 text-[13px] text-[#63635D]">
-        {formatDateShort(fromKey)} – {formatDateShort(toKey)} · {current.checks} zaključenih računov · primerjava {prevLabel}
+        {formatDateShort(fromKey)} – {formatDateShort(toKey)} · {current.checks} {pluralClosedInvoices(current.checks)} · primerjava {prevLabel}
       </p>
 
       {paidUnclosed.length > 0 && (
@@ -506,7 +508,7 @@ export function ReportsView({
         <ChartCard
           className="lg:col-span-4"
           title="Plačila"
-          summary={`Kartica ${cardPct} %, gotovina ${cashPct} % (${current.cardPaymentsCount + current.cashPaymentsCount} plačil).`}
+          summary={`Kartica ${cardPct} %, gotovina ${cashPct} % (št. plačil: ${current.cardPaymentsCount + current.cashPaymentsCount}).`}
           isEmpty={current.checks === 0}
           footerContent={
             <div className="space-y-2 text-[13px] tabular-nums">
@@ -652,7 +654,7 @@ export function ReportsView({
         >
           <HBarChart
             title="Najbolje prodajano"
-            desc="Prvih 10 artiklov na meniju. Cena je cena v jedilniku; neto prihodek lahko razlikuje zaradi popustov in dodatkov."
+            desc="Prvih 10 artiklov na meniju. Cena je cena v jedilniku; neto prihodek se lahko razlikuje zaradi popustov in dodatkov."
             rows={topSellers.map((it) => ({
               label: it.name,
               value: topMetric === 'qty' ? it.quantity : it.netCents,
@@ -788,7 +790,7 @@ export function ReportsView({
             <button
               type="button"
               onClick={handleExportOperatorCSV}
-              disabled={operatorRows.length === 0}
+              disabled={operatorRows.length === 0 || Boolean(dateError)}
               className="h-[36px] px-3 rounded-md border border-[#DEDFD8] bg-white text-[#282824] text-[12px] font-medium flex items-center gap-1.5 hover:bg-[#ecebe6] transition-colors disabled:opacity-40 shrink-0"
             >
               <Download className="w-3.5 h-3.5" />
@@ -862,7 +864,7 @@ export function ReportsView({
                 {discountRows.map((row) => {
                   const pct =
                     current.grossCents > 0
-                      ? ((row.amount * 100) / current.grossCents).toFixed(1).replace('.', ',')
+                      ? formatFixedSl((row.amount * 100) / current.grossCents, 1)
                       : '0,0';
                   const barW =
                     current.grossCents > 0

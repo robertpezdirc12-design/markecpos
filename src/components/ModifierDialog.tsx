@@ -4,6 +4,8 @@ import { formatCents } from '../storage';
 import { scheduledRuleBadgeText, scheduledRuleDiscountCents } from '../lib/discounts';
 import { X, Plus, Minus, AlertCircle } from 'lucide-react';
 import { loadQuickItemNotes, saveQuickItemNotes } from '../lib/waiterToolsStore';
+import { foldSearchText } from '../lib/search';
+import { Modal } from './Modal';
 
 interface ModifierDialogProps {
   isOpen: boolean;
@@ -34,6 +36,7 @@ export function ModifierDialog({
   const [quantity, setQuantity] = useState(1);
   const [selectedOptions, setSelectedOptions] = useState<Map<string, Set<string>>>(new Map());
   const [lineNote, setLineNote] = useState('');
+  const [quickNotes, setQuickNotes] = useState<string[]>(() => loadQuickItemNotes());
   const [validationErrors, setValidationErrors] = useState<Map<string, string>>(new Map());
 
   // Available modifier groups for this item
@@ -41,6 +44,7 @@ export function ModifierDialog({
 
   useEffect(() => {
     if (!isOpen || !item) return;
+    setQuickNotes(loadQuickItemNotes());
 
     if (editingLine) {
       setQuantity(editingLine.quantity);
@@ -145,15 +149,11 @@ export function ModifierDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
-      <div 
-        className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-[520px] flex flex-col max-h-[90vh] overflow-hidden"
-        style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
-      >
+    <Modal open={isOpen} onClose={onClose} titleId="modifier-dialog-title" maxWidthClass="max-w-[520px]">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#DEDFD8] flex items-center justify-between bg-[#F7F6F3]">
           <div>
-            <h3 className="font-semibold text-[17px] text-[#282824] leading-tight">
+            <h3 id="modifier-dialog-title" className="font-semibold text-[17px] text-[#282824] leading-tight">
               {item.name}
             </h3>
             <p className="text-[13px] text-[#63635D] mt-0.5 flex items-center gap-2">
@@ -287,11 +287,12 @@ export function ModifierDialog({
               Opomba postavke (navodilo za kuhinjo)
             </label>
             <div className="flex flex-wrap gap-1.5">
-              {loadQuickItemNotes().map((chip) => {
+              {quickNotes.map((chip) => {
+                const foldedChip = foldSearchText(chip);
                 const active = lineNote
                   .split(',')
-                  .map((s) => s.trim().toLowerCase())
-                  .includes(chip.toLowerCase());
+                  .map((s) => foldSearchText(s.trim()))
+                  .includes(foldedChip);
                 return (
                   <button
                     key={chip}
@@ -302,7 +303,7 @@ export function ModifierDialog({
                         .map((s) => s.trim())
                         .filter(Boolean);
                       const idx = parts.findIndex(
-                        (s) => s.toLowerCase() === chip.toLowerCase()
+                        (s) => foldSearchText(s) === foldedChip
                       );
                       if (idx >= 0) {
                         parts.splice(idx, 1);
@@ -332,14 +333,17 @@ export function ModifierDialog({
               />
               {lineNote.trim() &&
                 !lineNote.includes(',') &&
-                !loadQuickItemNotes().some(
-                  (n) => n.toLowerCase() === lineNote.trim().toLowerCase()
+                !quickNotes.some(
+                  (n) => foldSearchText(n) === foldSearchText(lineNote.trim())
                 ) && (
                   <button
                     type="button"
                     onClick={() => {
-                      saveQuickItemNotes([...loadQuickItemNotes(), lineNote.trim()]);
-                      setLineNote(lineNote.trim());
+                      const trimmed = lineNote.trim();
+                      const next = [...quickNotes, trimmed];
+                      saveQuickItemNotes(next);
+                      setQuickNotes(next);
+                      setLineNote(trimmed);
                     }}
                     className="h-[44px] px-3 rounded-md border border-[#3D580B]/40 bg-[#EDF3E4] text-[#3D580B] text-[12px] font-semibold whitespace-nowrap hover:bg-[#dfe9cf]"
                     title="Shrani kot predvpisano hitro opombo"
@@ -382,7 +386,6 @@ export function ModifierDialog({
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Modal>
   );
 }

@@ -61,7 +61,9 @@ export function requiresTableForParty(partySize: number): boolean {
 
 function formatEnd(time: string, durationMin: number): string {
   const total = parseHHMM(time) + durationMin;
-  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  const hh = ((Math.floor(total / 60) % 24) + 24) % 24;
+  const mm = ((Math.trunc(total) % 60) + 60) % 60;
+  return `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
 }
 
 export function validateReservationDraft(input: ReservationDraftInput): {
@@ -73,18 +75,18 @@ export function validateReservationDraft(input: ReservationDraftInput): {
   const today = input.today ?? dateKey(new Date());
 
   if (!input.guestName.trim()) errors.name = 'Vnesite ime gosta.';
-  else if (input.guestName.trim().length < 2) errors.name = 'Ime mora imeti vsaj 2 znaki.';
+  else if (input.guestName.trim().length < 2) errors.name = 'Ime mora imeti vsaj 2 znaka.';
 
   if (!input.phone.trim()) errors.phone = 'Vnesite telefonsko številko.';
   else if (!isValidPhone(input.phone)) errors.phone = 'Vnesite veljavno telefonsko številko (8–15 številk).';
 
   if (!DATE_RE.test(input.date) || !TIME_RE.test(input.time)) {
-    errors.date = 'Vnesite veljavni datum in uro.';
+    errors.date = 'Vnesite veljaven datum in uro.';
   } else {
     const date = new Date(`${input.date}T00:00:00`);
     const farFuture = dateKey(new Date(Date.now() + MAX_ADVANCE_DAYS * 86_400_000));
     if (Number.isNaN(date.getTime())) {
-      errors.date = 'Vnesite veljavni datum.';
+      errors.date = 'Vnesite veljaven datum.';
     } else if (input.date < today) {
       errors.date = 'Rezervacija v preteklosti ni možna.';
     } else if (input.date > farFuture) {
@@ -106,7 +108,7 @@ export function validateReservationDraft(input: ReservationDraftInput): {
   } else if (table && table.capacity < input.partySize) {
       errors.table = `Miza ${table.number} ima samo ${table.capacity} mest za ${input.partySize} ${pluralPeople(input.partySize)}.`;
     } else if (!input.tableId && requiresTableForParty(input.partySize)) {
-      errors.table = `Pri ${input.partySize} oseh je potrebna miza. Izberite ustrezno mizo.`;
+      errors.table = `Pri ${input.partySize} osebah je potrebna miza. Izberite ustrezno mizo.`;
     }
 
   if (!errors.table && input.tableId) {
@@ -121,7 +123,7 @@ export function validateReservationDraft(input: ReservationDraftInput): {
       return start < rEnd && end > rStart;
     });
     if (overlap) {
-      errors.table = `Miza je že rezervirana za ${overlap.guestName ?? 'koga koli'} od ${overlap.time} do ${formatEnd(overlap.time, overlap.durationMin)}.`;
+      errors.table = `Miza je že rezervirana za ${overlap.guestName || 'drugega gosta'} od ${overlap.time} do ${formatEnd(overlap.time, overlap.durationMin)}.`;
     }
   }
 

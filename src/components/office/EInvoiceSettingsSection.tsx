@@ -59,6 +59,7 @@ export function EInvoiceSettingsSection({
   const vatTrimmed = form.vatId.trim();
   const vatCheck = validateTaxId(form.country === 'HR' ? 'HR' : 'SI', vatTrimmed);
   const vatValid = Boolean(vatTrimmed) && vatCheck.valid;
+  const showVatInvalid = (form.isVatPayer || Boolean(vatTrimmed)) && !vatValid;
   const hasCoreData = regValid && ibanValid && (!form.isVatPayer || vatValid);
 
   const handleSave = () => {
@@ -222,15 +223,17 @@ export function EInvoiceSettingsSection({
             onChange={(e) => setForm((prev) => ({ ...prev, vatId: e.target.value }))}
             placeholder="SI10090282"
             className={`w-full h-[38px] px-3 rounded-md border text-[13px] font-mono uppercase ${
-              !vatValid ? 'border-[#AD3030] bg-[#FDECEC]/40' : 'border-[#DEDFD8] bg-white'
+              showVatInvalid ? 'border-[#AD3030] bg-[#FDECEC]/40' : 'border-[#DEDFD8] bg-white'
             }`}
           />
-          {!vatValid ? (
+          {showVatInvalid ? (
             <p className="text-[11px] text-[#AD3030] mt-1">
               {vatTrimmed ? vatCheck.message : 'Vnesite veljaven ID za DDV (prazno polje ni veljavno).'}
             </p>
-          ) : (
+          ) : vatValid ? (
             <p className="text-[11px] text-[#256044] mt-1">{vatCheck.message}</p>
+          ) : (
+            <p className="text-[11px] text-[#63635D] mt-1">Ni obvezno za nezavezance za DDV.</p>
           )}
         </div>
 

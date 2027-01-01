@@ -12,6 +12,7 @@ import {
   formatMinutesFriendly,
 } from '../../lib/attendance';
 import { formatTime } from '../../storage';
+import { formatFixedSl } from '../../lib/totals';
 
 interface MyWorkViewProps {
   operator: Operator;
@@ -244,7 +245,7 @@ export function MyWorkView({ operator, attendance, entries, settings, initialMon
                       <td className="p-3 tabular-nums font-semibold">{formatTime(rec.clockIn)}</td>
                       <td className="p-3 tabular-nums">{rec.clockOut ? formatTime(rec.clockOut) : '—'}</td>
                       <td className="p-3 text-right tabular-nums">{rec.breakMinutes} min</td>
-                      <td className="p-3 text-right tabular-nums font-bold">{totals.totalHours.toFixed(2)} h</td>
+                      <td className="p-3 text-right tabular-nums font-bold">{formatFixedSl(totals.totalHours)} h</td>
                       <td className="p-3 text-[12px] text-[#63635D]">{ATTENDANCE_STATE_LABELS[rec.state]}</td>
                     </tr>
                   );

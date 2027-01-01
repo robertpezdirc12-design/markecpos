@@ -260,25 +260,15 @@ export function PaymentDialog({
       return;
     }
     if (tenderedCents > MAX_CASH_TENDERED_CENTS) {
-          setErrorMessage(
-            `Znesek gotovine preseče zgornjo mejo ${formatCents(MAX_CASH_TENDERED_CENTS)}.`
-          );
-          return;
-        }
-        if (tipMode === 'custom' && (!Number.isFinite(parsedCustomTip) || parsedCustomTip < 0)) {
-          setErrorMessage('Napačen znesek napitnine.');
-          return;
-        }
-        if (tipMode === 'custom' && parsedCustomTip > MAX_TIP_CENTS) {
-          setErrorMessage(
-            `Napitnina preseče zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
-          );
-          return;
-        }
-        if (tenderedCents < currentRemainingCents) {
-          setErrorMessage(cashShortfallMessage(tenderedCents, currentRemainingCents));
-          return;
-        }
+      setErrorMessage(
+        `Znesek gotovine presega zgornjo mejo ${formatCents(MAX_CASH_TENDERED_CENTS)}.`
+      );
+      return;
+    }
+    if (tenderedCents < currentRemainingCents) {
+      setErrorMessage(cashShortfallMessage(tenderedCents, currentRemainingCents));
+      return;
+    }
 
     const buyerCheck = validateAndBuildBuyerDetails();
     if (buyerCheck.ok === false) {
@@ -327,13 +317,13 @@ export function PaymentDialog({
       }
       if (tipMode === 'custom' && parsedCustomTip > MAX_TIP_CENTS) {
         setErrorMessage(
-          `Napitnina preseče zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
+          `Napitnina presega zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
         );
         return;
       }
       if (cardTipCents > MAX_TIP_CENTS) {
         setErrorMessage(
-          `Napitnina preseče zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
+          `Napitnina presega zgornjo mejo ${formatCents(MAX_TIP_CENTS)}.`
         );
         return;
       }

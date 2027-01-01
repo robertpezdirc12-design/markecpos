@@ -126,6 +126,12 @@ function stripMeta<T>(raw: Record<string, unknown>): T {
   return copy as T;
 }
 
+function safeTimeMs(iso?: string | null): number {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
 function workspaceDocRef(uid: string) {
   return doc(db, 'workspaces', uid);
 }
@@ -276,16 +282,18 @@ export async function ensureWorkspaceExists(
   initialData: WorkspaceSeedData
 ): Promise<boolean> {
   const path = `workspaces/${uid}`;
+  let exists = false;
   try {
     const snap = await getDoc(workspaceDocRef(uid));
-    if (snap.exists()) {
-      return false;
-    }
-    await seedWorkspaceData(uid, initialData);
-    return true;
+    exists = snap.exists();
   } catch (err) {
     handleFirestoreError(err, OperationType.GET, path);
   }
+  if (exists) {
+    return false;
+  }
+  await seedWorkspaceData(uid, initialData);
+  return true;
 }
 
 /** Shrani konfiguracijski dokument (nastavitve, operaterji, kategorije, dodatki, popusti). */
@@ -406,6 +414,7 @@ export async function resetWorkspaceInCloud(
     'attendance',
     'workTimeEntries',
   ];
+  noteCloudWriteStarted();
   try {
     for (const colName of colNames) {
       const q = query(subColRef(uid, colName), where('ownerId', '==', uid), limit(1500));
@@ -496,12 +505,12 @@ export function subscribeWorkspace(
   });
   attachLive<Order>('orders', 200, (rows) => {
     callbacks.onOrders(
-      [...rows].sort((a, b) => new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime())
+      [...rows].sort((a, b) => safeTimeMs(b.openedAt) - safeTimeMs(a.openedAt))
     );
   });
   attachLive<Shift>('shifts', 60, (rows) => {
     callbacks.onShifts(
-      [...rows].sort((a, b) => new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime())
+      [...rows].sort((a, b) => safeTimeMs(b.openedAt) - safeTimeMs(a.openedAt))
     );
   });
   attachLive<Customer>('customers', 200, callbacks.onCustomers);
@@ -509,16 +518,14 @@ export function subscribeWorkspace(
   attachLive<WaitlistEntry>('waitlist', 100, callbacks.onWaitlist);
   attachLive<StockLogEntry>('stockLog', 150, (rows) => {
     callbacks.onStockLog(
-      [...rows].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      [...rows].sort((a, b) => safeTimeMs(b.timestamp) - safeTimeMs(a.timestamp))
     );
   });
   if (callbacks.onDeliveryNotes) {
     const cb = callbacks.onDeliveryNotes;
     attachLive<DeliveryNote>('deliveryNotes', 200, (rows) => {
       cb(
-        [...rows].sort(
-          (a, b) => new Date(b.receivedAt).getTime() - new Date(a.receivedAt).getTime()
-        )
+        [...rows].sort((a, b) => safeTimeMs(b.receivedAt) - safeTimeMs(a.receivedAt))
       );
     });
   }
@@ -526,9 +533,7 @@ export function subscribeWorkspace(
     const cb = callbacks.onAttendance;
     attachLive<AttendanceRecord>('attendance', 1500, (rows) => {
       cb(
-        [...rows].sort(
-          (a, b) => new Date(b.clockIn).getTime() - new Date(a.clockIn).getTime()
-        )
+        [...rows].sort((a, b) => safeTimeMs(b.clockIn) - safeTimeMs(a.clockIn))
       );
     });
   }
@@ -537,7 +542,9 @@ export function subscribeWorkspace(
     attachLive<WorkTimeEntry>('workTimeEntries', 1500, (rows) => {
       cb(
         [...rows].sort(
-          (a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)
+          (a, b) =>
+            (b.date || '').localeCompare(a.date || '') ||
+            (b.createdAt || '').localeCompare(a.createdAt || '')
         )
       );
     });
@@ -549,7 +556,7 @@ export function subscribeWorkspace(
     .then((snap) => {
       const rows = snap.docs.map((d) => stripMeta<Order>(d.data()));
       callbacks.onOrderHistory(
-        [...rows].sort((a, b) => new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime())
+        [...rows].sort((a, b) => safeTimeMs(b.openedAt) - safeTimeMs(a.openedAt))
       );
     })
     .catch((err) => reportError(err, OperationType.LIST, histPath));

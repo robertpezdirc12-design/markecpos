@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildTickets } from '../src/lib/kds';
+import { buildTickets, ticketState } from '../src/lib/kds';
 import { initialMenuItems } from '../src/demoData';
 import type { Order } from '../src/types';
 
@@ -72,5 +72,41 @@ describe('kitchen routing', () => {
     const { activeTickets } = buildTickets([order], [salmon!]);
     expect(activeTickets).toHaveLength(1);
     expect(activeTickets[0].station).toBe('oven');
+  });
+
+  it('uses ?? for empty operator names and returns on_time for invalid sentAt', () => {
+    const order = {
+      id: 'order-3',
+      orderNumber: 'T-3',
+      type: 'dine_in',
+      tableNumber: 1,
+      guestCount: 1,
+      operatorName: '   ',
+      prepNote: '',
+      serviceStatus: 'sent',
+      courseCalled: 1,
+      lines: [
+        {
+          id: 'line-3',
+          menuItemId: 'item-1',
+          nameSnapshot: 'Fokača',
+          station: 'oven',
+          quantity: 1,
+          sent: true,
+          sentAt: new Date().toISOString(),
+          voided: false,
+          bumpedAt: null,
+        },
+      ],
+    } as unknown as Order;
+
+    const { activeTickets } = buildTickets([order]);
+    expect(activeTickets[0].operatorInitials).toBe('??');
+    expect(
+      ticketState({ sentAt: 'not-a-date' }, new Date(), {
+        kdsWarnMinutes: 10,
+        kdsLateMinutes: 20,
+      })
+    ).toBe('on_time');
   });
 });

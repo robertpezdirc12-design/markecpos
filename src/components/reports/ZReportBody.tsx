@@ -2,7 +2,7 @@ import { RestaurantSettings } from '../../types';
 import { ZReportData } from '../../lib/reports';
 import { FISCAL_COUNTRY_PRESETS, getFiscalCountry } from '../../lib/fiscal';
 import { formatClock, formatMonthDay } from '../../lib/time';
-import { formatCents } from '../../lib/totals';
+import { formatCents, formatNumberSl, formatPercentSl } from '../../lib/totals';
 
 interface ZReportBodyProps {
   data: ZReportData;
@@ -97,7 +97,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
 
         <div className="flex justify-between">
           <span className="text-[#63635D]">
-            {country === 'HR' ? 'PDV' : 'DDV'} (vključen: {settings.taxRateReducedPercent.toString().replace('.', ',')} % / {settings.taxRatePercent} %)
+            {country === 'HR' ? 'PDV' : 'DDV'} (vključen: {formatPercentSl(settings.taxRateReducedPercent)} / {formatPercentSl(settings.taxRatePercent)})
           </span>
           <span>{formatCents(r.taxCents)}</span>
         </div>
@@ -170,7 +170,7 @@ export function ZReportBody({ data, settings, compact = false }: ZReportBodyProp
             </div>
             <div className="flex justify-between">
               <span className="text-[#63635D]">Obrati miz</span>
-              <span>{r.tableTurns}</span>
+              <span>{formatNumberSl(r.tableTurns)}</span>
             </div>
           </>
         )}

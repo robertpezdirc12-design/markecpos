@@ -1,9 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { Customer, DeliveryNote, Order } from '../types';
 import { formatCents, formatDateTime } from '../storage';
 import { SuppliersTab } from './office/SuppliersTab';
 import { CustomerEInvoicePanel } from './office/CustomerEInvoicePanel';
 import { validateCustomerDraft } from '../lib/customerValidation';
+import { matchesFoldedSearch } from '../lib/search';
 import { 
   Search, 
   Plus, 
@@ -53,6 +54,18 @@ export function CustomersView({
   const [formNotes, setFormNotes] = useState('');
   const [formError, setFormError] = useState('');
 
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setIsModalOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isModalOpen]);
+
   // Selected customer
   const selectedCustomer = useMemo(() => {
     return customers.find((c) => c.id === selectedCustomerId) || customers[0] || null;
@@ -63,18 +76,18 @@ export function CustomersView({
     if (!selectedCustomer) return [];
     return orders
       .filter((o) => o.customerId === selectedCustomer.id)
-      .sort((a, b) => new Date(b.openedAt).getTime() - new Date(a.openedAt).getTime());
+      .sort((a, b) => {
+        const tb = Date.parse(b.openedAt);
+        const ta = Date.parse(a.openedAt);
+        return (Number.isFinite(tb) ? tb : 0) - (Number.isFinite(ta) ? ta : 0);
+      });
   }, [orders, selectedCustomer]);
 
   // Filtered customer directory
   const filteredCustomers = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    if (!q) return customers;
-    return customers.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.phone.toLowerCase().includes(q) ||
-        c.email.toLowerCase().includes(q)
+    if (!searchQuery.trim()) return customers;
+    return customers.filter((c) =>
+      matchesFoldedSearch(searchQuery, c.name, c.phone, c.email, c.serviceNotes)
     );
   }, [customers, searchQuery]);
 
@@ -165,6 +178,7 @@ export function CustomersView({
           <div className="flex items-center gap-1 p-1 bg-[#F7F6F3] border border-[#DEDFD8] rounded-lg">
             <button
               type="button"
+              aria-pressed={partnerTab === 'customers'}
               onClick={() => setPartnerTab('customers')}
               className={`h-[34px] px-3 text-[13px] font-semibold rounded-md transition-colors ${
                 partnerTab === 'customers'
@@ -176,6 +190,7 @@ export function CustomersView({
             </button>
             <button
               type="button"
+              aria-pressed={partnerTab === 'suppliers'}
               onClick={() => setPartnerTab('suppliers')}
               className={`h-[34px] px-3 text-[13px] font-semibold rounded-md transition-colors ${
                 partnerTab === 'suppliers'
@@ -215,6 +230,7 @@ export function CustomersView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Išči ime, telefon, e-pošto..."
+              aria-label="Išči stranko"
               className="h-[44px] pl-9 pr-3 w-full rounded-lg border border-[#DEDFD8] bg-white text-[13px] focus:outline-none focus:ring-2 focus:ring-[#3D580B]"
             />
           </div>
@@ -230,6 +246,8 @@ export function CustomersView({
                 return (
                   <button
                     key={c.id}
+                    type="button"
+                    aria-pressed={isSelected}
                     onClick={() => setSelectedCustomerId(c.id)}
                     className={`w-full p-3 text-left flex items-start justify-between transition-colors ${
                       isSelected
@@ -269,9 +287,11 @@ export function CustomersView({
                     {selectedCustomer.name}
                   </h2>
                   <button
+                    type="button"
                     onClick={() => handleOpenModal(selectedCustomer)}
                     className="p-1 rounded text-[#63635D] hover:text-[#282824] hover:bg-[#F7F6F3]"
                     title="Uredi profil"
+                    aria-label="Uredi profil stranke"
                   >
                     <Pencil className="w-4 h-4" />
                   </button>
@@ -334,11 +354,12 @@ export function CustomersView({
 
             {/* Service Notes Field (Distinct, auto-saved, preferences & allergens) */}
             <div className="flex flex-col gap-1.5 p-4 rounded-lg bg-[#FFF2D1]/40 border border-[#825400]/20">
-              <label className="text-[13px] font-bold text-[#825400] flex items-center gap-1.5">
+              <label htmlFor="customer-service-notes" className="text-[13px] font-bold text-[#825400] flex items-center gap-1.5">
                 <FileText className="w-4 h-4" />
                 Opombe strežbe (preference, alergije, miza)
               </label>
               <textarea
+                id="customer-service-notes"
                 rows={2}
                 value={selectedCustomer.serviceNotes}
                 onChange={(e) => handleUpdateServiceNotes(e.target.value)}
@@ -425,13 +446,21 @@ export function CustomersView({
 
       {/* Customer Create/Edit Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-          <div 
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setIsModalOpen(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-modal-title"
             className="bg-white rounded-lg border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4"
             style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.14)' }}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
-              <h3 className="font-semibold text-[17px] text-[#282824]">
+              <h3 id="customer-modal-title" className="font-semibold text-[17px] text-[#282824]">
                 {editingCustomer ? 'Uredi stranko' : 'Nova stranka'}
               </h3>
               <button
@@ -445,10 +474,11 @@ export function CustomersView({
 
             <div className="flex flex-col gap-3 text-[13px]">
               <div>
-                <label className="font-medium text-[#282824] block mb-1">
+                <label htmlFor="customer-form-name" className="font-medium text-[#282824] block mb-1">
                   Ime in priimek *
                 </label>
                 <input
+                  id="customer-form-name"
                   type="text"
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
@@ -458,10 +488,11 @@ export function CustomersView({
               </div>
 
               <div>
-                <label className="font-medium text-[#282824] block mb-1">
+                <label htmlFor="customer-form-phone" className="font-medium text-[#282824] block mb-1">
                   Telefonska številka
                 </label>
                 <input
+                  id="customer-form-phone"
                   type="text"
                   value={formPhone}
                   onChange={(e) => setFormPhone(e.target.value)}
@@ -471,10 +502,11 @@ export function CustomersView({
               </div>
 
               <div>
-                <label className="font-medium text-[#282824] block mb-1">
+                <label htmlFor="customer-form-email" className="font-medium text-[#282824] block mb-1">
                   E-poštni naslov
                 </label>
                 <input
+                  id="customer-form-email"
                   type="email"
                   value={formEmail}
                   onChange={(e) => setFormEmail(e.target.value)}
@@ -484,10 +516,11 @@ export function CustomersView({
               </div>
 
               <div>
-                <label className="font-medium text-[#282824] block mb-1">
+                <label htmlFor="customer-form-notes" className="font-medium text-[#282824] block mb-1">
                   Opombe strežbe / Preference / Alergije
                 </label>
                 <textarea
+                  id="customer-form-notes"
                   rows={3}
                   value={formNotes}
                   onChange={(e) => setFormNotes(e.target.value)}

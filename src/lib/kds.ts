@@ -34,7 +34,7 @@ export interface AllDayItem {
 }
 
 function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/);
+  const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '??';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
@@ -127,6 +127,7 @@ export function ticketState(
   settings: Pick<RestaurantSettings, 'kdsWarnMinutes' | 'kdsLateMinutes'>
 ): KdsTicketState {
   const elapsedMin = (now.getTime() - new Date(ticket.sentAt).getTime()) / 60000;
+  if (!Number.isFinite(elapsedMin)) return 'on_time';
   if (elapsedMin >= settings.kdsLateMinutes) return 'late';
   if (elapsedMin >= settings.kdsWarnMinutes) return 'watch';
   return 'on_time';
@@ -160,5 +161,5 @@ export function allDayCounts(
     }
   }
 
-  return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  return Array.from(map.values()).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'sl'));
 }

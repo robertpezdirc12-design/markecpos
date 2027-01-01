@@ -64,6 +64,37 @@ describe('reservation validation', () => {
     expect(three.errors.table).toContain('3 osebe');
   });
 
+  it('uses correct Slovenian grammar for short names and large parties without a table', () => {
+    const shortName = validateReservationDraft({ ...base, guestName: 'A' });
+    expect(shortName.ok).toBe(false);
+    expect(shortName.errors.name).toContain('2 znaka');
+
+    const largeParty = validateReservationDraft({ ...base, partySize: 8, tableId: '' });
+    expect(largeParty.ok).toBe(false);
+    expect(largeParty.errors.table).toContain('8 osebah');
+  });
+
+  it('wraps overlap end time past midnight and uses correct fallback guest text', () => {
+    const result = validateReservationDraft({
+      ...base,
+      time: '23:45',
+      durationMin: 60,
+      existingReservations: [
+        {
+          id: 'res-1',
+          date: base.date,
+          time: '23:30',
+          durationMin: 90,
+          tableId: 't1',
+          status: 'confirmed',
+        },
+      ],
+    });
+    expect(result.ok).toBe(false);
+    expect(result.errors.table).toContain('drugega gosta');
+    expect(result.errors.table).toContain('do 01:00.');
+  });
+
   it('accepts a valid reservation with a suitable table', () => {
     const result = validateReservationDraft(base);
     expect(result.ok).toBe(true);

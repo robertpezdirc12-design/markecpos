@@ -26,7 +26,12 @@ export const DEFAULT_QUICK_ITEM_NOTES: string[] = [
   'Za s seboj',
 ];
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function readJson<T>(key: string, fallback: T): T {
+  if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(key);
     if (!raw) return fallback;
@@ -37,6 +42,7 @@ function readJson<T>(key: string, fallback: T): T {
 }
 
 function writeJson<T>(key: string, value: T): void {
+  if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -46,7 +52,8 @@ function writeJson<T>(key: string, value: T): void {
 
 // === OPOMBA NAROČILA / DRUŽBE (Orderman 4.10) ===
 export function loadOrderPartyNotes(): Record<string, string> {
-  return readJson<Record<string, string>>(PARTY_NOTES_KEY, {});
+  const parsed = readJson<unknown>(PARTY_NOTES_KEY, {});
+  return isPlainObject(parsed) ? (parsed as Record<string, string>) : {};
 }
 
 export function getOrderPartyNote(orderId?: string | null): string {
@@ -68,7 +75,8 @@ export function setOrderPartyNote(orderId: string, note: string): Record<string,
 
 // === PRENOS NAROČILA DRUGEMU NATAKARJU (Orderman 4.16–4.18) ===
 export function loadOrderTransfers(): Record<string, PendingOrderTransfer> {
-  return readJson<Record<string, PendingOrderTransfer>>(TRANSFERS_KEY, {});
+  const parsed = readJson<unknown>(TRANSFERS_KEY, {});
+  return isPlainObject(parsed) ? (parsed as Record<string, PendingOrderTransfer>) : {};
 }
 
 export function requestOrderTransfer(

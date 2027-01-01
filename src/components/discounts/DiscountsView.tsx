@@ -15,7 +15,8 @@ import {
   nextHappyHour,
 } from '../../lib/discounts';
 import { dateKey, formatClock, formatHHMM, formatMonthDay, parseHHMM } from '../../lib/time';
-import { formatCents, formatDiscountCents } from '../../lib/totals';
+import { formatCents, formatDiscountCents, formatPercentSl } from '../../lib/totals';
+import { foldSearchText } from '../../lib/search';
 import { pluralArticles } from '../../lib/plural';
 import { DiscountRuleDialog } from './DiscountRuleDialog';
 
@@ -147,7 +148,7 @@ export function DiscountsView({
       setReasonError('Vnesite razlog za gratis/odpis.');
       return;
     }
-    if (settings.compReasons.some((r) => r.toLowerCase() === trimmed.toLowerCase())) {
+    if (settings.compReasons.some((r) => foldSearchText(r) === foldSearchText(trimmed))) {
       setReasonError('Ta razlog že obstaja.');
       return;
     }
@@ -217,7 +218,7 @@ export function DiscountsView({
               {targetLabel}
             </span>
             <span className="px-2 py-0.5 rounded bg-[#EDF3E4] text-[#3D580B] font-semibold">
-              {rule.kind === 'percent' ? `-${rule.value} %` : `-${formatCents(rule.value)}`}
+              {rule.kind === 'percent' ? `-${formatPercentSl(rule.value)}` : `-${formatCents(rule.value)}`}
             </span>
             {rule.requiresManager && (
               <span className="px-2 py-0.5 rounded bg-[#FFF2D1] text-[#825400] font-semibold inline-flex items-center gap-1">
@@ -495,7 +496,7 @@ export function DiscountsView({
                           {c.couponCode}
                         </td>
                         <td className="py-3 px-3 text-[#282824]">
-                          {c.kind === 'percent' ? `-${c.value} %` : `-${formatCents(c.value)}`}
+                          {c.kind === 'percent' ? `-${formatPercentSl(c.value)}` : `-${formatCents(c.value)}`}
                         </td>
                         <td className="py-3 px-3 text-[#63635D]">
                           {c.minSubtotalCents > 0 ? `Nad ${formatCents(c.minSubtotalCents)}` : 'Brez'}

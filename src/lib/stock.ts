@@ -1,10 +1,11 @@
 import { Category, MenuItem, Order, OrderLine, StockChange } from '../types';
+import { foldSearchText } from './search';
 
 export type StockStatus = 'untracked' | 'ok' | 'low' | 'out' | 'below_par';
 export type StockScope = 'drinks' | 'food' | 'all';
 
 const DRINK_CATEGORY_IDS = new Set(['drinks', 'coffee', 'beer', 'wine', 'alcohol', 'cocktails']);
-const DRINK_CATEGORY_NAME_RE = /pijač|napit|kav|vino|pivo|žgan|koktajl|šank|bar|radler|drink|beverage/i;
+const DRINK_CATEGORY_NAME_RE = /pijac|napit|kav|vino|pivo|zgan|koktajl|sank|bar|radler|drink|beverage/;
 
 export function isDrinkMenuItem(
   item: Pick<MenuItem, 'station' | 'category'>,
@@ -14,18 +15,21 @@ export function isDrinkMenuItem(
   if (DRINK_CATEGORY_IDS.has(item.category)) return true;
   if (categories) {
     const cat = categories.find((c) => c.id === item.category);
-    if (cat && DRINK_CATEGORY_NAME_RE.test(cat.name)) return true;
+    if (cat && DRINK_CATEGORY_NAME_RE.test(foldSearchText(cat.name))) return true;
   }
   return false;
 }
 
 export function roundStockQty(val: number): number {
+  if (!Number.isFinite(val)) return 0;
   return Math.round(val * 100) / 100;
 }
 
 export function formatStockQty(qty: number, unit?: string): string {
   const rounded = roundStockQty(qty);
-  const str = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/\.?0+$/, '');
+  const str = Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toFixed(2).replace(/\.?0+$/, '').replace('.', ',');
   return unit && unit !== 'kos' ? `${str} ${unit}` : str;
 }
 

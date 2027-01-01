@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Copy, Download, FileCode2, X } from 'lucide-react';
 
 interface FiscalXmlModalProps {
@@ -23,6 +23,18 @@ export function FiscalXmlModal({
   fileName = 'fiskalizacija.xml',
 }: FiscalXmlModalProps) {
   const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -49,8 +61,16 @@ export function FiscalXmlModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 no-print">
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 no-print"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fiscal-xml-title"
         className="bg-[#FFFFFF] rounded-lg border border-[#DEDFD8] w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
         style={{ boxShadow: '0 8px 24px rgba(35,30,20,0.16)' }}
       >
@@ -58,7 +78,7 @@ export function FiscalXmlModal({
           <div className="flex items-center gap-2 min-w-0">
             <FileCode2 className="w-5 h-5 text-[#3D580B] shrink-0" />
             <div className="min-w-0">
-              <h3 className="font-semibold text-[16px] text-[#282824] truncate">{title}</h3>
+              <h3 id="fiscal-xml-title" className="font-semibold text-[16px] text-[#282824] truncate">{title}</h3>
               {schema && (
                 <p className="text-[11px] text-[#63635D] truncate">{schema}</p>
               )}

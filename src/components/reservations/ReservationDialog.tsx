@@ -4,6 +4,7 @@ import { Customer, Reservation, RestaurantTable } from '../../types';
 import { addDaysKey, dateKey, formatHHMM, parseHHMM } from '../../lib/time';
 import { validateReservationDraft } from '../../lib/reservationValidation';
 import { pluralPeople } from '../../lib/plural';
+import { matchesFoldedSearch } from '../../lib/search';
 import { Modal } from '../Modal';
 
 interface ReservationDialogProps {
@@ -90,14 +91,9 @@ export function ReservationDialog({
       }, [open, editing, initialDate, initialTime, initialTableId, customers]);
 
   const matchingCustomers = useMemo(() => {
-    const q = customerSearch.trim().toLowerCase();
-    if (!q) return [];
+    if (!customerSearch.trim()) return [];
     return customers
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          c.phone.toLowerCase().includes(q)
-      )
+      .filter((c) => matchesFoldedSearch(customerSearch, c.name, c.phone, c.email))
       .slice(0, 5);
   }, [customerSearch, customers]);
 

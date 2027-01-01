@@ -79,6 +79,24 @@ export function getFiscalPreset(settings: Pick<RestaurantSettings, 'fiscalCountr
 }
 
 /**
+ * Preveri kontrolno števko slovenske davčne številke (FURS modul 11, uteži 8..2).
+ * Vrne false za neveljavno dolžino, ostanek 0 (nemogoča kontrolna števka 11) ali neujemanje.
+ */
+export function hasValidSiTaxIdCheckDigit(raw: string): boolean {
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
+  const digits = cleaned.startsWith('SI') ? cleaned.slice(2) : cleaned;
+  if (!/^\d{8}$/.test(digits)) return false;
+  let sum = 0;
+  for (let i = 0; i < 7; i += 1) {
+    sum += Number(digits[i]) * (8 - i);
+  }
+  const rem = sum % 11;
+  if (rem === 0) return false;
+  const expected = rem === 1 ? 0 : 11 - rem;
+  return Number(digits[7]) === expected;
+}
+
+/**
  * Validacija davčne številke (SI: 8 števk z neobvezno predpono SI)
  * ali hrvaškega OIB (11 števk + ISO 7064 mod 11,10 kontrolna števka).
  */
@@ -166,7 +184,8 @@ function hexToDecimal39(hex: string): string {
 
 /** Formatira datum/čas kot YYMMDDHHMMSS (FURS QR format). */
 function formatFursQrTimestamp(iso: string): string {
-  const d = new Date(iso);
+  const parsed = new Date(iso);
+  const d = Number.isFinite(parsed.getTime()) ? parsed : new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   const yy = String(d.getFullYear()).slice(-2);
   return `${yy}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
@@ -174,7 +193,8 @@ function formatFursQrTimestamp(iso: string): string {
 
 /** Formatira datum/čas kot YYYYMMDD_HHMM (HR Porezna QR format). */
 function formatHrQrTimestamp(iso: string): string {
-  const d = new Date(iso);
+  const parsed = new Date(iso);
+  const d = Number.isFinite(parsed.getTime()) ? parsed : new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
 }

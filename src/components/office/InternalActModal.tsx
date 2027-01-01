@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Printer, X, FileCheck2 } from 'lucide-react';
 import { RestaurantSettings } from '../../types';
 import { getFiscalCountry } from '../../lib/fiscal';
+import { dateKey } from '../../lib/time';
 
 interface InternalActModalProps {
   isOpen: boolean;
@@ -11,10 +12,22 @@ interface InternalActModalProps {
 
 export function InternalActModal({ isOpen, onClose, settings }: InternalActModalProps) {
   const [effectiveDate, setEffectiveDate] = useState(
-    () => new Date().toISOString().slice(0, 10)
+    () => dateKey(new Date())
   );
   const [signatory, setSignatory] = useState(settings.name || 'Zakoniti zastopnik');
   const [place, setPlace] = useState(settings.premiseCity || 'Ljubljana');
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -38,13 +51,23 @@ export function InternalActModal({ isOpen, onClose, settings }: InternalActModal
   })();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
-      <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="internal-act-title"
+        className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
+      >
         {/* Toolbar (hidden on print) */}
         <div className="px-5 py-3.5 border-b border-[#DEDFD8] bg-[#F7F6F3] flex flex-wrap items-center justify-between gap-3 no-print">
           <div className="flex items-center gap-2">
             <FileCheck2 className="w-5 h-5 text-[#3D580B]" />
-            <h2 className="text-[16px] font-bold text-[#282824]">
+            <h2 id="internal-act-title" className="text-[16px] font-bold text-[#282824]">
               Interni akt o davčnem potrjevanju računov
             </h2>
           </div>
@@ -61,7 +84,7 @@ export function InternalActModal({ isOpen, onClose, settings }: InternalActModal
               type="button"
               onClick={onClose}
               className="h-[36px] w-[36px] rounded-md border border-[#DEDFD8] bg-white text-[#63635D] hover:text-[#282824] flex items-center justify-center"
-              aria-label="Zapri"
+              aria-label="Zapri interni akt"
             >
               <X className="w-4 h-4" />
             </button>
@@ -194,7 +217,10 @@ export function InternalActModal({ isOpen, onClose, settings }: InternalActModal
               ) : (
                 ' (serijska številka se vpiše v nastavitvah pred začetkom uporabe)'
               )}{' '}
-              in jih naknadno pošlje v potrditev najkasneje v <strong>10 delovnih dneh</strong>.
+              in jih naknadno pošlje v potrditev najkasneje v <strong>2 delovnih dneh</strong> od dneva
+              prenehanja delovanja elektronske naprave (10. čl. ZDavPR). Pri trajni izbiri VKR brez
+              elektronske naprave se podatki pošljejo do <strong>10. dne v mesecu, ki sledi mesecu izdaje</strong>{' '}
+              (11. čl. ZDavPR).
             </p>
           </section>
 

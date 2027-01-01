@@ -32,7 +32,7 @@ import { Modal } from '../Modal';
 import { ReservationDialog } from './ReservationDialog';
 import { SeatPartyDialog } from './SeatPartyDialog';
 import { WaitlistPanel } from './WaitlistPanel';
-import { pluralPeople } from '../../lib/plural';
+import { pluralGroups, pluralPeople } from '../../lib/plural';
 
 interface ReservationsViewProps {
   reservations: Reservation[];
@@ -132,7 +132,7 @@ export function ReservationsView({
     () =>
       reservations
         .filter((r) => r.date === selectedDate)
-        .sort((a, b) => a.time.localeCompare(b.time)),
+        .sort((a, b) => (a.time || '').localeCompare(b.time || '')),
     [reservations, selectedDate]
   );
 
@@ -485,7 +485,7 @@ export function ReservationsView({
             Rezervirano
           </div>
           <div className="mt-1 font-sans font-bold text-[18px] text-[#282824] tabular-nums">
-            {summary.bookedParties} skupin · {summary.bookedCovers} {pluralPeople(summary.bookedCovers)}
+            {summary.bookedParties} {pluralGroups(summary.bookedParties)} · {summary.bookedCovers} {pluralPeople(summary.bookedCovers)}
           </div>
         </div>
         <div className="bg-[#FFFFFF] border border-[#DEDFD8] rounded-[10px] p-3.5">
@@ -517,7 +517,14 @@ export function ReservationsView({
             Čakalna lista
           </div>
           <div className="mt-1 font-sans font-bold text-[18px] text-[#282824] tabular-nums">
-            {summary.waitCount} čaka · povpr. {summary.avgQuote} min
+            {summary.waitCount}{' '}
+            {(() => {
+              const m = Math.abs(Math.trunc(summary.waitCount)) % 100;
+              if (m === 2) return 'čakata';
+              if (m === 3 || m === 4) return 'čakajo';
+              return 'čaka';
+            })()}{' '}
+            · povpr. {summary.avgQuote} min
           </div>
         </div>
       </div>

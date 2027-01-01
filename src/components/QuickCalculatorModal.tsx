@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calculator, Delete, X } from 'lucide-react';
 import { formatCents } from '../lib/totals';
 
@@ -18,6 +18,39 @@ export function QuickCalculatorModal({
   const [op, setOp] = useState<'+' | '-' | '*' | '/' | null>(null);
   const [freshInput, setFreshInput] = useState(true);
   const [splitPeople, setSplitPeople] = useState(2);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        pressDigit(e.key);
+      } else if (e.key === ',' || e.key === '.') {
+        e.preventDefault();
+        pressDigit(',');
+      } else if (e.key === '+' || e.key === '-' || e.key === '*' || e.key === '/') {
+        e.preventDefault();
+        pressOp(e.key);
+      } else if (e.key === 'Enter' || e.key === '=') {
+        e.preventDefault();
+        pressEquals();
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        pressBackspace();
+      } else if (e.key === 'Delete' || e.key === 'c' || e.key === 'C') {
+        e.preventDefault();
+        pressClear();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  });
 
   if (!isOpen) return null;
 
@@ -61,6 +94,13 @@ export function QuickCalculatorModal({
   };
 
   const pressOp = (nextOp: '+' | '-' | '*' | '/') => {
+    if (display === 'Napaka') {
+      setDisplay('0');
+      setStored(0);
+      setOp(nextOp);
+      setFreshInput(true);
+      return;
+    }
     const current = parseDisplay(display);
     if (stored !== null && op && !freshInput) {
       const res = compute(stored, current, op);
@@ -96,19 +136,28 @@ export function QuickCalculatorModal({
       setFreshInput(true);
       return;
     }
-    setDisplay(display.slice(0, -1));
+    const next = display.slice(0, -1);
+    setDisplay(next === '-' || next === '' ? '0' : next);
   };
 
   const opLabel = op === '*' ? '×' : op === '/' ? '÷' : op === '-' ? '−' : op;
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 no-print">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 no-print"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="quick-calculator-title"
         className="bg-[#FFFFFF] rounded-xl border border-[#DEDFD8] w-full max-w-[320px] overflow-hidden"
         style={{ boxShadow: '0 10px 30px rgba(35,30,20,0.2)' }}
       >
         <div className="px-4 py-3 border-b border-[#DEDFD8] bg-[#F7F6F3] flex items-center justify-between">
-          <div className="flex items-center gap-2 font-semibold text-[14px] text-[#282824]">
+          <div id="quick-calculator-title" className="flex items-center gap-2 font-semibold text-[14px] text-[#282824]">
             <Calculator className="w-4 h-4 text-[#3D580B]" />
             Kalkulator
           </div>
@@ -128,7 +177,11 @@ export function QuickCalculatorModal({
             <div className="text-[11px] text-[#63635D] min-h-[16px] font-mono">
               {stored !== null && op ? `${fmt(stored)} ${opLabel}` : ''}
             </div>
-            <div className="text-[28px] font-mono font-bold text-[#282824] tabular-nums truncate">
+            <div
+              role="status"
+              aria-live="polite"
+              className="text-[28px] font-mono font-bold text-[#282824] tabular-nums truncate"
+            >
               {display}
             </div>
           </div>
@@ -243,6 +296,7 @@ export function QuickCalculatorModal({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
+                    aria-label="Zmanjšaj število oseb"
                     onClick={() => setSplitPeople((p) => Math.max(2, p - 1))}
                     className="w-6 h-6 rounded border border-[#DEDFD8] bg-white text-[12px] font-bold"
                   >
@@ -253,6 +307,7 @@ export function QuickCalculatorModal({
                   </span>
                   <button
                     type="button"
+                    aria-label="Povečaj število oseb"
                     onClick={() => setSplitPeople((p) => Math.min(30, p + 1))}
                     className="w-6 h-6 rounded border border-[#DEDFD8] bg-white text-[12px] font-bold"
                   >

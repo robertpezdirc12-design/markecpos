@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BookOpenCheck, CheckCircle2, Plus, Trash2 } from 'lucide-react';
 import { VkrEntry, loadVkrEntries, saveVkrEntries } from '../../lib/officeStore';
 import { formatCents, parseEurToCents } from '../../lib/totals';
+import { dateKey, formatDateKeySl } from '../../lib/time';
 
 interface VkrRegisterSectionProps {
   defaultSerial: string;
@@ -14,7 +15,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
   const [vkrSerial, setVkrSerial] = useState(defaultSerial || '');
   const [setNumber, setSetNumber] = useState('1');
   const [receiptNumber, setReceiptNumber] = useState('');
-  const [issuedAt, setIssuedAt] = useState(() => new Date().toISOString().slice(0, 10));
+  const [issuedAt, setIssuedAt] = useState(() => dateKey(new Date()));
   const [amountInput, setAmountInput] = useState('');
   const [buyerTaxId, setBuyerTaxId] = useState('');
   const [reason, setReason] = useState('Izpad blagajne / električne energije');
@@ -26,7 +27,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
 
   const handleAdd = () => {
     const cents = parseEurToCents(amountInput);
-    if (!vkrSerial.trim() || !receiptNumber.trim() || cents <= 0) {
+    if (!vkrSerial.trim() || !receiptNumber.trim() || !Number.isFinite(cents) || cents <= 0) {
       onShowToast('Vnesite serijsko številko VKR, številko računa in pozitiven znesek.', 'error');
       return;
     }
@@ -46,11 +47,14 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
     setAmountInput('');
     setBuyerTaxId('');
     setShowForm(false);
-    onShowToast('VKR račun vpisan v evidenco. Naknadno ga potrdite v 10 delovnih dneh.', 'success');
+    onShowToast(
+      'VKR račun vpisan. Pošljite ga v potrditev v 2 delovnih dneh (10. čl. ZDavPR) oz. do 10. v naslednjem mesecu pri trajni VKR (11. čl.).',
+      'success'
+    );
   };
 
   const toggleFiscalized = (id: string) => {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = dateKey(new Date());
     persist(
       entries.map((e) =>
         e.id === id ? { ...e, fiscalizedAt: e.fiscalizedAt ? null : today } : e
@@ -75,7 +79,14 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
           </h2>
           {pendingCount > 0 && (
             <span className="text-[12px] font-semibold text-[#825400]">
-              · {pendingCount} čaka na potrditev (rok 10 dni)
+              · {pendingCount}{' '}
+              {(() => {
+                const m = Math.abs(Math.trunc(pendingCount)) % 100;
+                if (m === 2) return 'čakata';
+                if (m === 3 || m === 4) return 'čakajo';
+                return 'čaka';
+              })()}{' '}
+              na potrditev (rok: 2 del. dneva ob okvari / 10. v naslednjem mesecu)
             </span>
           )}
         </div>
@@ -96,6 +107,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
         <div className="p-4 rounded-lg bg-[#F7F6F3] border border-[#DEDFD8] grid grid-cols-1 sm:grid-cols-3 gap-3 text-[13px]">
           <input
             type="text"
+            aria-label="Serijska številka VKR"
             placeholder="Serijska št. VKR *"
             value={vkrSerial}
             onChange={(e) => setVkrSerial(e.target.value)}
@@ -103,6 +115,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
           />
           <input
             type="text"
+            aria-label="Številka seta VKR"
             placeholder="Št. seta (npr. 1)"
             value={setNumber}
             onChange={(e) => setSetNumber(e.target.value)}
@@ -110,6 +123,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
           />
           <input
             type="text"
+            aria-label="Številka VKR računa"
             placeholder="Št. računa *"
             value={receiptNumber}
             onChange={(e) => setReceiptNumber(e.target.value)}
@@ -117,6 +131,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
           />
           <input
             type="date"
+            aria-label="Datum izdaje VKR računa"
             value={issuedAt}
             onChange={(e) => setIssuedAt(e.target.value)}
             className="h-[38px] px-3 rounded border border-[#DEDFD8] bg-white"
@@ -124,6 +139,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
           <input
             type="text"
             inputMode="decimal"
+            aria-label="Znesek VKR računa v evrih"
             placeholder="Znesek (€) *"
             value={amountInput}
             onChange={(e) => setAmountInput(e.target.value)}
@@ -131,6 +147,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
           />
           <input
             type="text"
+            aria-label="Davčna številka kupca (neobvezno)"
             placeholder="DŠ kupca (neobvezno)"
             value={buyerTaxId}
             onChange={(e) => setBuyerTaxId(e.target.value)}
@@ -138,6 +155,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
           />
           <input
             type="text"
+            aria-label="Razlog izdaje preko VKR"
             placeholder="Razlog izdaje preko VKR"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
@@ -183,7 +201,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
             <tbody className="divide-y divide-[#DEDFD8]">
               {entries.map((e) => (
                 <tr key={e.id} className="hover:bg-[#F7F6F3]">
-                  <td className="p-2.5 tabular-nums">{e.issuedAt}</td>
+                  <td className="p-2.5 tabular-nums">{formatDateKeySl(e.issuedAt)}</td>
                   <td className="p-2.5 font-mono text-[12px]">
                     {e.vkrSerial} · set {e.setNumber}
                   </td>
@@ -195,7 +213,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
                   <td className="p-2.5">
                     {e.fiscalizedAt ? (
                       <span className="text-[#256044] font-medium">
-                        Potrjeno {e.fiscalizedAt}
+                        Potrjeno {formatDateKeySl(e.fiscalizedAt)}
                       </span>
                     ) : (
                       <span className="text-[#825400] font-medium">Čaka na potrditev</span>
@@ -214,7 +232,7 @@ export function VkrRegisterSection({ defaultSerial, onShowToast }: VkrRegisterSe
                       type="button"
                       onClick={() => removeEntry(e.id)}
                       className="h-[30px] px-2 rounded border border-[#DEDFD8] bg-white text-[#AD3030] hover:bg-[#FDECEC] inline-flex items-center"
-                      aria-label="Izbriši"
+                      aria-label={`Izbriši VKR račun ${e.receiptNumber}`}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

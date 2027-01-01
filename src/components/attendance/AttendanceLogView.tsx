@@ -24,6 +24,8 @@ import {
   ATTENDANCE_STATE_COLORS,
 } from '../../lib/attendance';
 import { formatTime, formatDateTime } from '../../storage';
+import { formatFixedSl } from '../../lib/totals';
+import { Modal } from '../Modal';
 import { ManagerPinDialog } from '../ManagerPinDialog';
 import { WorkTimeLedgerView } from './WorkTimeLedgerView';
 import { WorkTimeReportView } from './WorkTimeReportView';
@@ -131,11 +133,19 @@ export function AttendanceLogView({
     return attendance.filter((a) => a.state !== 'completed');
   }, [attendance]);
 
+  const toLocalDateTimeInput = (iso: string | null | undefined): string => {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (!Number.isFinite(d.getTime())) return '';
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
   const handleStartEdit = (rec: AttendanceRecord) => {
     setEditingRecord(rec);
-    // Convert ISO to datetime-local format
-    setEditClockIn(rec.clockIn ? rec.clockIn.substring(0, 16) : '');
-    setEditClockOut(rec.clockOut ? rec.clockOut.substring(0, 16) : '');
+    // Convert ISO to local datetime-local format (avoid UTC shift in CET/CEST)
+    setEditClockIn(toLocalDateTimeInput(rec.clockIn));
+    setEditClockOut(toLocalDateTimeInput(rec.clockOut));
     setEditBreakMin(String(rec.breakMinutes || 0));
     setEditReason('');
   };
@@ -151,13 +161,32 @@ export function AttendanceLogView({
       return;
     }
 
+    const clockInDate = new Date(editClockIn);
+    if (!Number.isFinite(clockInDate.getTime())) {
+      onShowToast('Vnesite veljaven datum in uro prihoda.', 'error');
+      return;
+    }
+    let clockOutIso: string | null = null;
+    if (editClockOut) {
+      const clockOutDate = new Date(editClockOut);
+      if (!Number.isFinite(clockOutDate.getTime())) {
+        onShowToast('Vnesite veljaven datum in uro odhoda.', 'error');
+        return;
+      }
+      if (clockOutDate.getTime() < clockInDate.getTime()) {
+        onShowToast('Odhod ne sme biti pred prihodom.', 'error');
+        return;
+      }
+      clockOutIso = clockOutDate.toISOString();
+    }
+
     const executeSave = (managerName: string) => {
       const parsedBreak = parseInt(editBreakMin, 10);
       const updates: Partial<AttendanceRecord> = {
-        clockIn: new Date(editClockIn).toISOString(),
-        clockOut: editClockOut ? new Date(editClockOut).toISOString() : null,
-        breakMinutes: isNaN(parsedBreak) || parsedBreak < 0 ? 0 : parsedBreak,
-        state: editClockOut ? 'completed' : editingRecord.state,
+        clockIn: clockInDate.toISOString(),
+        clockOut: clockOutIso,
+        breakMinutes: !Number.isFinite(parsedBreak) || parsedBreak < 0 ? 0 : parsedBreak,
+        state: clockOutIso ? 'completed' : editingRecord.state,
         note: editingRecord.note || 'Urejeno s strani vodje',
       };
       onUpdateAttendanceRecord(editingRecord.id, updates, managerName, editReason.trim());
@@ -341,7 +370,7 @@ export function AttendanceLogView({
             {formatHoursFriendly(stats.totalHours)}
           </span>
           <span className="text-[11px] text-[#63635D] block mt-0.5 tabular-nums">
-            {stats.totalHours.toFixed(2)} ur neto
+            {formatFixedSl(stats.totalHours)} ur neto
           </span>
         </div>
 
@@ -484,12 +513,12 @@ export function AttendanceLogView({
                       </td>
 
                       <td className="p-3.5 text-right tabular-nums text-[#256044] font-semibold whitespace-nowrap">
-                        {totals.regularHours.toFixed(2)} h
+                        {formatFixedSl(totals.regularHours)} h
                       </td>
 
                       <td className="p-3.5 text-right tabular-nums whitespace-nowrap">
                         {totals.overtimeHours > 0 ? (
-                          <span className="font-bold text-[#AD3030]">+{totals.overtimeHours.toFixed(2)} h</span>
+                          <span className="font-bold text-[#AD3030]">+{formatFixedSl(totals.overtimeHours)} h</span>
                         ) : (
                           <span className="text-[#63635D]">–</span>
                         )}
@@ -497,14 +526,14 @@ export function AttendanceLogView({
 
                       <td className="p-3.5 text-right tabular-nums whitespace-nowrap">
                         {totals.nightHours > 0 ? (
-                          <span className="font-semibold text-[#3D580B]">{totals.nightHours.toFixed(2)} h</span>
+                          <span className="font-semibold text-[#3D580B]">{formatFixedSl(totals.nightHours)} h</span>
                         ) : (
                           <span className="text-[#63635D]">–</span>
                         )}
                       </td>
 
                       <td className="p-3.5 text-right tabular-nums font-bold text-[#282824] whitespace-nowrap">
-                        {totals.totalHours.toFixed(2)} h
+                        {formatFixedSl(totals.totalHours)} h
                       </td>
 
                       <td className="p-3.5 text-center whitespace-nowrap">
@@ -539,12 +568,17 @@ export function AttendanceLogView({
       </div>
 
       {/* Edit Record Modal (Manager PIN protected) */}
-      {editingRecord && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-md p-6 flex flex-col gap-4 shadow-2xl">
+      <Modal
+        open={Boolean(editingRecord)}
+        onClose={() => setEditingRecord(null)}
+        titleId="edit-attendance-title"
+        maxWidthClass="max-w-md"
+      >
+        {editingRecord && (
+          <div className="p-6 flex flex-col gap-4 overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-[#DEDFD8]">
               <div>
-                <h3 className="font-bold text-[16px] text-[#282824]">
+                <h3 id="edit-attendance-title" className="font-bold text-[16px] text-[#282824]">
                   Popravek vnosa delovnega časa
                 </h3>
                 <span className="text-[12px] text-[#63635D]">
@@ -554,6 +588,7 @@ export function AttendanceLogView({
               <button
                 type="button"
                 onClick={() => setEditingRecord(null)}
+                aria-label="Zapri okno"
                 className="text-[#63635D] hover:text-[#282824]"
               >
                 <X className="w-5 h-5" />
@@ -634,8 +669,8 @@ export function AttendanceLogView({
               </button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
 
       {/* Manager PIN Dialog */}
       {pinRequest && (

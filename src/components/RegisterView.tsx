@@ -18,7 +18,8 @@ import {
     OperatorPermissions,
   } from '../types';
 import { formatCents, recalculateOrderTotals, foldSearchText } from '../storage';
-import { formatDiscountCents } from '../lib/totals';
+import { formatDiscountCents, parseDecimalSl } from '../lib/totals';
+import { matchesFoldedSearch } from '../lib/search';
 import { useNow } from '../hooks/useNow';
 import {
   activeScheduledRules,
@@ -930,13 +931,7 @@ export function RegisterView({
 
   const tileStyle = settings.registerTileStyle ?? 'photo';
   const filteredCustomers = useMemo(() => {
-    const q = customerSearch.trim().toLowerCase();
-    return customers.filter(
-      (c) =>
-        !q ||
-        c.name.toLowerCase().includes(q) ||
-        c.phone.toLowerCase().includes(q)
-    );
+    return customers.filter((c) => matchesFoldedSearch(customerSearch, c.name, c.phone, c.email));
   }, [customers, customerSearch]);
 
   return (
@@ -2425,7 +2420,7 @@ export function RegisterView({
           onSubmit={(e) => {
             e.preventDefault();
             if (!decimalQtyLine) return;
-            const val = Number.parseFloat(decimalQtyInput.replace(',', '.'));
+            const val = parseDecimalSl(decimalQtyInput);
             if (!Number.isFinite(val) || val <= 0) {
               onShowToast('Vnesite veljavno količino večjo od 0.', 'error');
               return;

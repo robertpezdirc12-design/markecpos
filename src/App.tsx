@@ -18,6 +18,7 @@ import { activeScheduledRules } from './lib/discounts';
 import { splitOrderLines } from './lib/splitOrderLines';
 import { canSend, computeSendStockChanges, roundStockQty, stockStatus } from './lib/stock';
 import { useNow } from './hooks/useNow';
+import { useIdleLock } from './hooks/useIdleLock';
 import { Navigation } from './components/Navigation';
 import { RegisterView } from './components/RegisterView';
 import { OrdersView } from './components/OrdersView';
@@ -181,6 +182,14 @@ export function App() {
     const [isOperatorUnlocked, setIsOperatorUnlocked] = useState(false);
     const [isOperatorAccessOpen, setIsOperatorAccessOpen] = useState(false);
         const [operatorAccessMode, setOperatorAccessMode] = useState<'lock' | 'switch'>('lock');
+        useIdleLock(
+          isOperatorUnlocked && route.kind !== 'landing' && route.kind !== 'notFound',
+          settings.autoLockMinutes ?? 0,
+          () => {
+            setIsOperatorAccessOpen(false);
+            setIsOperatorUnlocked(false);
+          }
+        );
         const permissions = getOperatorPermissions(activeOperator);
         const navAllowed = (nav: ActiveNav) =>
           canViewNav(permissions, activeOperator.role, nav) || pinUnlockedNav === nav;
@@ -1038,7 +1047,11 @@ export function App() {
                 setOperatorAccessMode('switch');
                 setIsOperatorAccessOpen(true);
               }}
-        currentShift={currentShift}
+              onLockOperator={() => {
+                setIsOperatorAccessOpen(false);
+                setIsOperatorUnlocked(false);
+              }}
+              currentShift={currentShift}
         openOrdersCount={openOrdersCount}
         activeTicketsCount={activeTicketsCount}
         waitlistCount={waitlistCount}

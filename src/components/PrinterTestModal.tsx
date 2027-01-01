@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Printer, X } from 'lucide-react';
 import { RestaurantSettings } from '../types';
 
@@ -14,16 +15,38 @@ export function PrinterTestModal({
   settings,
   paperWidth,
 }: PrinterTestModalProps) {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const now = new Date();
   const formattedDate = now.toLocaleString('sl-SI');
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 print:p-0 print:bg-white print:static">
-      <div className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-[380px] overflow-hidden print:border-0 print:rounded-none print:max-w-none">
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-black/50 print:p-0 print:bg-white print:static"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="printer-test-title"
+        className="bg-white rounded-xl border border-[#DEDFD8] w-full max-w-[380px] overflow-hidden print:border-0 print:rounded-none print:max-w-none"
+      >
         <div className="px-4 py-3 border-b border-[#DEDFD8] bg-[#F7F6F3] flex items-center justify-between no-print">
-          <div className="flex items-center gap-2 font-semibold text-[14px] text-[#282824]">
+          <div id="printer-test-title" className="flex items-center gap-2 font-semibold text-[14px] text-[#282824]">
             <Printer className="w-4 h-4 text-[#3D580B]" />
             Test tiskalnika ({paperWidth})
           </div>

@@ -165,18 +165,46 @@ function hexToDecimal39(hex: string): string {
   return BigInt(`0x${clean}`).toString(10).padStart(39, '0').slice(-39);
 }
 
+export function getFiscalLocalDateParts(
+  date: Date,
+  country: 'SI' | 'HR'
+): { year: string; month: string; day: string; hour: string; minute: string; second: string } {
+  const safeDate = Number.isNaN(date.getTime()) ? new Date() : date;
+  const timeZone = country === 'HR' ? 'Europe/Zagreb' : 'Europe/Ljubljana';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(safeDate);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((p) => p.type === type)?.value ?? '00';
+  return {
+    year: pick('year'),
+    month: pick('month'),
+    day: pick('day'),
+    hour: pick('hour'),
+    minute: pick('minute'),
+    second: pick('second'),
+  };
+}
+
 function buildQrPayload(payload: FiscalPayload, zoi: string, eor: string): string {
   const d = new Date(payload.issuedAtIso);
-  const pad = (n: number) => String(n).padStart(2, '0');
+  const p = getFiscalLocalDateParts(d, payload.country);
   if (payload.country === 'HR') {
-    const datv = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}`;
+    const datv = `${p.year}${p.month}${p.day}_${p.hour}${p.minute}`;
     const izn = centsToAmount(payload.totalDueCents);
     return `https://porezna.gov.hr/rn?jir=${encodeURIComponent(eor || zoi)}&datv=${datv}&izn=${izn}`;
   }
   const zoiDec = hexToDecimal39(zoi);
   const taxDigits = payload.companyTaxId.replace(/\D/g, '').padStart(8, '0').slice(-8);
-  const yy = String(d.getFullYear()).slice(-2);
-  const ts = `${yy}${pad(d.getMonth() + 1)}${pad(d.getDate())}${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
+  const yy = p.year.slice(-2);
+  const ts = `${yy}${p.month}${p.day}${p.hour}${p.minute}${p.second}`;
   const base59 = `${zoiDec}${taxDigits}${ts}`.slice(0, 59).padEnd(59, '0');
   let sum = 0;
   for (let i = 0; i < base59.length; i++) {
@@ -249,8 +277,8 @@ function buildFursSoapXml(payload: FiscalPayload, zoi: string): string {
 function buildHrCisSoapXml(payload: FiscalPayload, zki: string): string {
   const msgId = crypto.randomUUID();
   const d = new Date(payload.issuedAtIso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  const hrDateTime = `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  const p = getFiscalLocalDateParts(d, 'HR');
+  const hrDateTime = `${p.day}.${p.month}.${p.year}T${p.hour}:${p.minute}:${p.second}`;
   const oib = payload.companyTaxId.replace(/\D/g, '').slice(0, 11);
   const opOib = payload.operatorTaxId.replace(/\D/g, '').slice(0, 11);
   const numPart = payload.orderNumber.replace(/^(RAC|ST|OSNUTEK)-/, '').replace(/^[A-Z]+-/, '');
@@ -418,8 +446,14 @@ export async function handleFiscalRequest(req: FiscalHttpRequest): Promise<Fisca
     if (!fileBase64) {
       return { status: 400, body: { ok: false, error: 'Izberite datoteko .p12 ali .pfx.' } };
     }
+    if (fileBase64.length > 400_000) {
+      return { status: 400, body: { ok: false, error: 'Datoteka potrdila je prevelika (največ 256 KB).' } };
+    }
     if (!password) {
       return { status: 400, body: { ok: false, error: 'Vnesite geslo digitalnega potrdila.' } };
+    }
+    if (password.length > 512) {
+      return { status: 400, body: { ok: false, error: 'Geslo digitalnega potrdila je predolgo.' } };
     }
     if (!/\.(p12|pfx)$/i.test(fileName)) {
       return {

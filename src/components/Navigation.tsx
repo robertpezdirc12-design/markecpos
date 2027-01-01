@@ -3,6 +3,12 @@ import { ActiveNav, Operator, OperatorPermissions, Shift, AttendanceState } from
 import { useNow } from '../hooks/useNow';
 import { formatClock } from '../lib/time';
 import {
+  pluralActiveTickets,
+  pluralAlerts,
+  pluralOpenOrders,
+  pluralWaitingGroups,
+} from '../lib/plural';
+import {
   BadgePercent,
   Boxes,
   CalendarClock,
@@ -14,6 +20,7 @@ import {
   CloudOff,
   Grid2x2,
   Menu as HamburgerIcon,
+  LockKeyhole,
   LogIn,
   LogOut,
   ReceiptText,
@@ -30,8 +37,9 @@ interface NavigationProps {
   restaurantName?: string;
   operators: Operator[];
   activeOperator: Operator;
-    permissions: OperatorPermissions;
-    onSelectOperator: (operatorId: string) => void;
+  permissions: OperatorPermissions;
+  onSelectOperator: (operatorId: string) => void;
+  onLockOperator?: () => void;
   currentShift: Shift | undefined;
   openOrdersCount?: number;
   activeTicketsCount?: number;
@@ -120,8 +128,9 @@ export function Navigation({
   restaurantName = 'Bistro Lipa',
   operators,
     activeOperator,
-    permissions,
-    onSelectOperator,
+  permissions,
+  onSelectOperator,
+  onLockOperator,
   currentShift,
   openOrdersCount = 0,
   activeTicketsCount = 0,
@@ -169,7 +178,7 @@ export function Navigation({
     if (id === 'orders' && openOrdersCount > 0) {
       return {
         count: openOrdersCount,
-        aria: `${openOrdersCount} odprtih naročil`,
+        aria: `${openOrdersCount} ${pluralOpenOrders(openOrdersCount)}`,
         cls: 'bg-[#3D580B] text-white',
         dotCls: 'bg-[#3D580B]',
       };
@@ -177,7 +186,7 @@ export function Navigation({
     if (id === 'kitchen' && activeTicketsCount > 0) {
       return {
         count: activeTicketsCount,
-        aria: `${activeTicketsCount} aktivnih listkov`,
+        aria: `${activeTicketsCount} ${pluralActiveTickets(activeTicketsCount)}`,
         cls: 'bg-[#3D580B] text-white',
         dotCls: 'bg-[#3D580B]',
       };
@@ -185,7 +194,7 @@ export function Navigation({
     if (id === 'reservations' && waitlistCount > 0) {
       return {
         count: waitlistCount,
-        aria: `${waitlistCount} čakajočih skupin`,
+        aria: `${waitlistCount} ${pluralWaitingGroups(waitlistCount)}`,
         cls: 'bg-[#3D580B] text-white',
         dotCls: 'bg-[#3D580B]',
       };
@@ -193,7 +202,7 @@ export function Navigation({
     if (id === 'inventory' && inventoryAlertCount > 0) {
       return {
         count: inventoryAlertCount,
-        aria: `${inventoryAlertCount} opozoril zaloge`,
+        aria: `${inventoryAlertCount} ${pluralAlerts(inventoryAlertCount)} zaloge`,
         cls: 'bg-[#FFF2D1] text-[#825400] border border-[#825400]/40',
         dotCls: 'bg-[#825400]',
       };
@@ -479,6 +488,21 @@ export function Navigation({
                         </div>
                       </button>
                     ))}
+                  {onLockOperator && (
+                    <div className="border-t border-[#DEDFD8] mt-1 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOperatorDropdownOpen(false);
+                          onLockOperator();
+                        }}
+                        className="w-full min-h-[44px] px-3 py-2 text-left text-[13px] font-medium text-[#AD3030] flex items-center gap-2.5 hover:bg-[#FDECEC]/60 transition-colors"
+                      >
+                        <LockKeyhole className="w-4 h-4 shrink-0" />
+                        Zakleni zaslon
+                      </button>
+                    </div>
+                  )}
                 </div>
               </>
             )}
